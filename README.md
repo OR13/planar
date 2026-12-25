@@ -17,6 +17,9 @@ Graph edges can only connect transit points and the origin. Close a loop to
 collect the colored cells whose centers lie inside. Overlapping loops count
 each cell once. Undoing a capture reduces the rate but keeps accrued units.
 
+Empty loops dissolve on release. Shared boundaries and paths needed to
+connect branches stay in place.
+
 Each loop produces one resource. Its identity comes from the distinct
 hue and side-count pairs inside it. A loop containing multiple types
 produces a composite, with no separate ingredient payouts. Identical

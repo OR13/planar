@@ -102,3 +102,15 @@ const joined=solveFlow(joinedPoints,joinedEdges,'a',faces(joinedPoints,joinedEdg
 assert.deepEqual(joined.outlets.map(o=>[o.a,o.b]),[['b','e'],['e','b']]);
 assert(joined.outlets.every(o=>o.flux>0));
 console.log('Loop sources feed branches and both directions between loops');
+
+const {collapseEmpty}=require('./graph');
+const square=[...edges,['d','a']];
+assert.deepEqual(collapseEmpty(p,square,'a',new Map()),[]);
+assert.equal(collapseEmpty(p,square,'a',claimed),square);
+assert.deepEqual(collapseEmpty(p,[...square,['b','e']],'a',new Map()),[['a','b'],['b','e']]);
+const withSpur=[...square,['b','f'],['f','c']];
+assert.deepEqual(collapseEmpty(joinedPoints,withSpur,'a',claimed),square);
+const kept=collapseEmpty(joinedPoints,joinedEdges,'a',claimed);
+assert.deepEqual(kept,[...square,['b','e']]);
+assert.equal(solveFlow(joinedPoints,kept,'a',faces(joinedPoints,kept)).loops.length,1);
+console.log('Empty loops dissolve while retaining branches and productive faces');

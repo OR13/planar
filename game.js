@@ -434,13 +434,13 @@ function pull() {
 
 // Topology edits retain captures. Store the previous graph as one undo
 // step, including points that could leave the streaming terrain cache.
-function replaceEdges(next,fallback) {
-  edits.push({links,selected,points:[...owned].map(id=>cells[id]),
+function replaceEdges(next,fallback,added=[],focus=selected) {
+  edits.push({links,selected,added,points:[...owned].map(id=>cells[id]),
     history:historyOfMoves.slice(),length:next.length});
   links=next;
   historyOfMoves.length=0;
   for(const cycle of faces(cells,links)) historyOfMoves.push({cycle,found:[]});
-  if(selected!==home && !links.flat().includes(selected)) selected=fallback;
+  selected=focus===home || links.flat().includes(focus)?focus:fallback;
   render();
 }
 function removePoint(id) {
@@ -473,17 +473,36 @@ function worldPoint(e) {
 // Store each edge for Undo, but update fog, pressure and audio just
 // once per stroke instead of rebuilding the entire world on pointermove.
 function addPath(path) {
-  const count=captured.size;
+  const count=captured.size, start=links.length, moveStart=historyOfMoves.length;
+  let closed=false;
   for(const [a,b] of asEdges(path)) {
     const cycle=owned.has(b)?closeCycle(links,a,b):[];
     const found=cycle.length?harvest(world,cycle.map(v=>cells[v]),captured):[];
+    if(cycle.length) closed=true;
     historyOfMoves.push({cycle,found});
     links.push([a,b]);
     owned.add(b);
     for(const c of found) captured.set(c.id,c);
   }
-  selected=path.at(-1);
   const gain=captured.size-count;
+  const next=closed?collapseEmpty(cells,links,home,captured):links;
+  if(next!==links) {
+    // Undo a collapsed stroke atomically, never restoring a dead face.
+    const added=historyOfMoves.splice(moveStart).flatMap(move=>move.found);
+    links.length=start;
+    owned=new Set([home,...links.flat()]);
+    const survivors=new Set([home,...next.flat()]);
+    const tip=path.findLast(id=>survivors.has(id))??home;
+    if(next.length===links.length && next.every((edge,i)=>edge===links[i])) {
+      selected=tip;
+      render();
+    } else {
+      replaceEdges(next,tip,added,tip);
+    }
+    notify(gain?'Empty loops dissolved. Colored cells captured.':'Empty loop dissolved.');
+    return;
+  }
+  selected=path.at(-1);
   if(gain) {notify(`Captured ${gain} colored cell${gain===1?'':'s'}.`);}
   render();
 }
@@ -618,6 +637,7 @@ function undo() {
   if(edits.at(-1)?.length===links.length) {
     const previous=edits.pop();
     links=previous.links;
+    for(const c of previous.added) captured.delete(c.id);
     selected=previous.selected;
     for(const p of previous.points) cells[p.id]=p;
     historyOfMoves.length=0;

@@ -390,6 +390,7 @@ function tightenNetwork(points,edges,origin,claimed,ensure=()=>{}) {
   const polys=faces(points,result).map(face=>face.map(id=>points[id]));
   if(polys.length!==faces(points,edges).length) return null;
   for(const c of claimed.values()) if(!polys.some(p=>enclosed(c,p))) return null;
+  if(loopBins(points,result,claimed).some(bin=>!bin.members.size)) return null;
   return {edges:result,saved};
 }
 if(typeof module!=='undefined') Object.assign(module.exports,{tightenNetwork,networkLength,shortestPath});
@@ -397,16 +398,49 @@ if(typeof module!=='undefined') Object.assign(module.exports,{tightenNetwork,net
 // Smallest enclosing face owns a cell, even for nested loops. The
 // sorted set of hue/side pairs defines the product, independently of
 // the order of drawing, loop direction and number of each ingredient.
-function loopProducts(points,edges,claimed) {
-  if(!claimed.size) return [];
+function loopBins(points,edges,claimed) {
   const bins=faces(points,edges).map(ids=>{
     const poly=ids.map(id=>points[id]);
-    return {poly,area:signedArea(poly),members:new Map()};
+    return {ids,poly,area:signedArea(poly),members:new Map()};
   }).sort((a,b)=>a.area-b.area);
   for(const [id,c] of claimed) {
     const bin=bins.find(b=>enclosed(c,b.poly));
     if(bin) bin.members.set(id,c);
   }
+  return bins;
+}
+
+// Cut one redundant arc per empty face. Between junctions all interior
+// vertices have degree two, so the other side keeps every branch connected.
+function collapseEmpty(points,edges,origin,claimed) {
+  while(true) {
+    const bins=loopBins(points,edges,claimed);
+    const empty=bins.find(b=>!b.members.size);
+    if(!empty) return edges;
+    const adj=adjacency(edges), shared=new Set();
+    for(const bin of bins) if(bin!==empty) {
+      bin.ids.forEach((a,i)=>shared.add(linkKey(a,bin.ids[(i+1)%bin.ids.length])));
+    }
+    const ring=empty.ids;
+    const stops=ring.map((id,i)=>id===origin||adj.get(id).length!==2?i:-1).filter(i=>i>=0);
+    if(!stops.length) stops.push(0);
+    const doubled=ring.concat(ring);
+    const arcs=stops.map((start,i)=>{
+      const end=stops[i+1]??stops[0]+ring.length;
+      const path=asEdges(doubled.slice(start,end+1));
+      const keys=path.map(([a,b])=>linkKey(a,b));
+      return {keys,shared:keys.some(k=>shared.has(k)),length:networkLength(points,path)};
+    });
+    // A fully surrounded void must merge with one neighbor.
+    arcs.sort((a,b)=>a.shared-b.shared||b.length-a.length);
+    const remove=new Set(arcs[0].keys);
+    edges=edges.filter(([a,b])=>!remove.has(linkKey(a,b)));
+  }
+}
+
+function loopProducts(points,edges,claimed) {
+  if(!claimed.size) return [];
+  const bins=loopBins(points,edges,claimed);
   const products=new Map();
   for(const {members} of bins) {
     if(!members.size) continue;
@@ -422,4 +456,4 @@ function loopProducts(points,edges,claimed) {
     return {key,loops,ingredients,rate:ingredients.reduce((sum,item)=>sum+item.rate,0)};
   });
 }
-if(typeof module!=='undefined') module.exports.loopProducts=loopProducts;
+if(typeof module!=='undefined') Object.assign(module.exports,{loopProducts,collapseEmpty});
