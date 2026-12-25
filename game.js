@@ -1,7 +1,7 @@
 const $ = selector => document.querySelector(selector);
 const map = $('#map'), input = $('#seed');
 let cells, owned, links, selected, seed, scale, cx, cy, drag;
-const home = 82;
+const home=ORIGIN;
 const menu=$('dialog');
 let context, sound, enabled=false, suspendTimer;
 function updateScore() {
@@ -41,7 +41,7 @@ $('#listen').onclick=$('#sound').onclick=toggleSound;
 $('#key').onchange=e=>sound?.tune(e.target.value);
 $('#volume').oninput=mix;
 document.addEventListener('visibilitychange',mix);
-let ring, initialScale, total;
+let initialScale, world, visible=[], frameKey, radius;
 const minScale=()=>initialScale/4;
 
 // Adapt lattice spacing to fit the exact requested count inside a cell.
@@ -92,9 +92,9 @@ function glyphs(c) {
 }
 
 function cluster(c) {
-  if(!c.reachable) return '<g/>';
+  if(c.empty) return '';
   const poly=c.poly.map(p=>p.join(',')).join(' ');
-  return `<g data-id="${c.id}" role="button" style="--h:${c.hue}" aria-label="Cell ${c.id+1}, ${describe(c)}">
+  return `<g data-id="${c.id}" role="button" style="--h:${c.hue}" aria-label="Cell ${c.id}, ${describe(c)}">
     <polygon class="zone" points="${poly}"/>
     <path class="glyphs" pointer-events="none" d="${glyphs(c)}"/></g>`;
 }
@@ -102,35 +102,83 @@ function cluster(c) {
 function describe(c) {
   return c.home?'Origin':`${c.count} × ${c.sides} sides · ${c.hue}° · ${c.tier} · ${(100*c.chance).toPrecision(2)}%`;
 }
-function terrain() {
-  fogKey='';
-  total=cells.filter(c=>c.reachable).length;
-  $('#terrain').innerHTML=cells.map(cluster).join('');
-  render();
-}
-// Sample the minimum distance to the graph on a coarse grid. SVG
-// interpolates the mask between samples as the player pans and zooms.
+// Keep the graph separate from the terrain cache. Only chunks that
+// intersect the local view and its light sources need polygon paths.
 const fog=document.createElement('canvas');
-fog.width=175;
-fog.height=155;
 const brush=fog.getContext('2d');
-let fogKey='';
+let leftEdge,topEdge;
+function stream(force=false) {
+  const w=map.clientWidth/scale, h=map.clientHeight/scale;
+  const left=Math.floor((cx-w/2)/500)*500-250;
+  const top=Math.floor((cy-h/2)/500)*500-250;
+  const right=Math.ceil((cx+w/2)/500)*500+250;
+  const bottom=Math.ceil((cy+h/2)/500)*500+250;
+  const col=Math.floor(cx/(COLS*100)), row=Math.floor(cy/(ROWS*100));
+  const key=[left,top,right,bottom,col,row,radius].join('/');
+  if(!force && key===frameKey) return;
+  frameKey=key;
+  leftEdge=left; topEdge=top;
+  fog.width=(right-left)/20;
+  fog.height=(bottom-top)/20;
+  for(const el of [$('#fog'),$('#lights')]) {
+    el.setAttribute('x',left);
+    el.setAttribute('y',top);
+    el.setAttribute('width',right-left);
+    el.setAttribute('height',bottom-top);
+  }
+  const retained=Object.create(null);
+  for(const id of owned) retained[id]=cells[id];
+  const chunks=new Set();
+  function include(x,y) {
+    const key=siteKey(x,y);
+    if(chunks.has(key)) return;
+    chunks.add(key);
+    for(const c of world.chunk(x,y)) retained[c.id]=c;
+  }
+  include(col,row);
+  const pad=radius+240;
+  for(const id of owned) {
+    const p=cells[id];
+    const x0=Math.max(left-160,p.x-pad), x1=Math.min(right+160,p.x+pad);
+    const y0=Math.max(top-160,p.y-pad), y1=Math.min(bottom+160,p.y+pad);
+    if(x0>x1 || y0>y1) continue;
+    for(let x=Math.floor(x0/1500);x<=Math.floor(x1/1500);x++)
+      for(let y=Math.floor(y0/1100);y<=Math.floor(y1/1100);y++) include(x,y);
+  }
+  cells=retained;
+  visibility();
+  visible=Object.values(cells).filter(c=>{
+    if(c.empty) return false;
+    const x=Math.floor((c.x-left)/20), y=Math.floor((c.y-top)/20);
+    return x>=0 && x<fog.width && y>=0 && y<fog.height && alpha[(x+y*fog.width)*4+3]>0;
+  });
+  // Reuse SVG elements so panning does not interrupt keyboard focus.
+  const current=new Set(visible.map(c=>c.id));
+  for(const [id,el] of elements) if(!current.has(id)) {
+    el.remove();
+    elements.delete(id);
+  }
+  const terrain=$('#terrain');
+  for(const c of visible) if(!elements.has(c.id)) {
+    terrain.insertAdjacentHTML('beforeend',cluster(c));
+    elements.set(c.id,terrain.lastElementChild);
+  }
+  draw();
+}
+const elements=new Map();
+let alpha;
 function visibility() {
-  const key=seed+'|'+ring+'|'+JSON.stringify(links);
-  if(key===fogKey) return;
-  fogKey=key;
-  const radius=540+ring*125;
   const distances=new Float32Array(fog.width*fog.height).fill(radius**2);
   const segments=links.length?links:[[home,home]];
   for(const [a,b] of segments) {
     const p=cells[a], q=cells[b];
     const dx=q.x-p.x, dy=q.y-p.y, length2=dx*dx+dy*dy||1;
-    const left=Math.max(0,Math.floor((Math.min(p.x,q.x)-radius+1000)/20));
-    const right=Math.min(fog.width,Math.ceil((Math.max(p.x,q.x)+radius+1000)/20));
-    const top=Math.max(0,Math.floor((Math.min(p.y,q.y)-radius+1000)/20));
-    const bottom=Math.min(fog.height,Math.ceil((Math.max(p.y,q.y)+radius+1000)/20));
+    const left=Math.max(0,Math.floor((Math.min(p.x,q.x)-radius-leftEdge)/20));
+    const right=Math.min(fog.width,Math.ceil((Math.max(p.x,q.x)+radius-leftEdge)/20));
+    const top=Math.max(0,Math.floor((Math.min(p.y,q.y)-radius-topEdge)/20));
+    const bottom=Math.min(fog.height,Math.ceil((Math.max(p.y,q.y)+radius-topEdge)/20));
     for(let j=top;j<bottom;j++) for(let i=left;i<right;i++) {
-      const x=i*20-990-p.x,y=j*20-990-p.y;
+      const x=i*20+leftEdge+10-p.x,y=j*20+topEdge+10-p.y;
       const t=Math.max(0,Math.min(1,(x*dx+y*dy)/length2));
       const index=j*fog.width+i;
       distances[index]=Math.min(distances[index],(x-dx*t)**2+(y-dy*t)**2);
@@ -144,15 +192,10 @@ function visibility() {
   }
   brush.putImageData(pixels,0,0);
   $('#lights').setAttribute('href',fog.toDataURL());
-  for(const c of cells) {
-    if(!c.reachable) continue;
-    const index=Math.floor((c.y+1000)/20)*fog.width+Math.floor((c.x+1000)/20);
-    const el=$('#terrain').children[c.id];
-    el.style.display=pixels.data[index*4+3]?'':'none';
-  }
+  alpha=pixels.data;
 }
 function load(name) {
-  try { cells=generate(name); }
+  try { world=createWorld(name); }
   catch(err) { input.setCustomValidity(err.message); input.reportValidity(); return; }
   input.setCustomValidity('');
   seed=input.value=name;
@@ -160,27 +203,33 @@ function load(name) {
   url.searchParams.set('seed',seed);
   history.replaceState(null,'',url);
   links=[];
+  elements.clear();
+  $('#terrain').replaceChildren();
+  cells=Object.fromEntries(world.chunk(0,0).map(c=>[c.id,c]));
+  owned=new Set([home]);
+  frameKey=null;
   updateScore();
   selected=home;
-  ring=0;
+  radius=540;
   scale=initialScale=Math.min(1.4,Math.max(.86,map.clientWidth/1000));
   center();
-  terrain();
 }
 function available(id) {
-  return cells[id]?.reachable && cells[selected].neighbors.includes(id) && !links.some(([a,b])=>
+  return cells[id] && !cells[id].empty && cells[selected].neighbors.includes(id) && !links.some(([a,b])=>
     (a===selected && b===id)||(b===selected && a===id));
 }
 function render() {
   owned=new Set([home,...links.map(edge=>edge[1])]);
-  visibility();
+  stream(true);
+}
+function draw() {
+  const local=links.filter(([a,b])=>elements.has(a)||elements.has(b));
   const line=([a,b])=>`<line x1="${cells[a].x}" y1="${cells[a].y}" x2="${cells[b].x}" y2="${cells[b].y}"/>`;
   const options=cells[selected].neighbors.filter(available).map(id=>[selected,id]);
-  $('#network').innerHTML=links.map(line).join('')+'<g id="preview"></g>';
-  $('#nodes').innerHTML=cells.map(c=>{
-    if(!c.reachable) return '';
+  $('#network').innerHTML=local.map(line).join('')+'<g id="preview"></g>';
+  $('#nodes').innerHTML=visible.map(c=>{
     const current=c.id===selected, target=available(c.id), mine=owned.has(c.id);
-    const el=$('#terrain').children[c.id];
+    const el=elements.get(c.id);
     el.classList.toggle('claimed',mine);
     el.classList.toggle('target',mine||target);
     el.setAttribute('tabindex',mine||target?'0':'-1');
@@ -192,8 +241,8 @@ function render() {
     return `<circle cx="${c.x}" cy="${c.y}" r="${radius}" fill="${fill}" stroke="white" stroke-width="${target?1.6:1}"/>`;
   }).join('');
   $('#undo').disabled=!links.length;
-  $('#score').textContent=`${owned.size} / ${total} cells · ${links.length} edges`;
-  $('#hint').textContent=owned.size===total?(ring===MAX_RING?'World connected.':'Zoom out to expand the map.'):options.length?'Choose an outlined neighbor.':'Select a white point to branch.';
+  $('#score').textContent=`${owned.size} cell${owned.size===1?'':'s'} · ${links.length} edge${links.length===1?'':'s'}`;
+  $('#hint').textContent=options.length?'Choose an outlined neighbor.':'Select a white point to branch.';
   $('#info').textContent=describe(cells[selected]);
 }
 function choose(id) {
@@ -210,10 +259,7 @@ function choose(id) {
 
 function view() {
   const w=map.clientWidth/scale,h=map.clientHeight/scale;
-  const clamp=(n,a)=>Math.max(0,Math.min(n,a));
-  const pad=ring*200;
-  cx=clamp(cx+pad,1500+2*pad)-pad;
-  cy=clamp(cy+pad,1100+2*pad)-pad;
+  stream();
   $('#zoomIn').disabled=scale>=3;
   $('#zoomOut').disabled=scale<=minScale();
   $('#level').textContent=Math.round(100*scale/initialScale)+'%';
@@ -223,12 +269,7 @@ function center() {cx=cells[selected].x;cy=cells[selected].y;view();}
 function zoom(factor,x=0,y=0) {
   const old=scale;
   scale=Math.max(minScale(),Math.min(3,scale*factor));
-  const needed=Math.min(MAX_RING,Math.floor(Math.log2(initialScale/scale)*2+0.00001));
-  if(needed>ring) {
-    ring=needed;
-    cells=generate(seed,ring);
-    terrain();
-  }
+  radius=Math.max(radius,540+125*Math.floor(Math.log2(initialScale/scale)*2+.00001));
   cx+=x*(1/old-1/scale); cy+=y*(1/old-1/scale);
   view();
 }
@@ -262,7 +303,7 @@ map.onpointermove=e=>{
 };
 map.onpointerup=e=>{
   if(!e.isPrimary||!drag) return;
-  if(!drag.moved && drag.id!=null) choose(+drag.id);
+  if(!drag.moved && drag.id!=null) choose(drag.id);
   drag=null;
 };
 map.onlostpointercapture=()=>{drag=null;};
@@ -279,7 +320,7 @@ map.onkeydown=e=>{
   if(e.key==='+'||e.key==='=') zoom(1.3);
   if(e.key==='-') zoom(1/1.3);
   if((e.key==='Enter'||e.key===' ')&&e.target.dataset.id) {
-    e.preventDefault();choose(+e.target.dataset.id);
+    e.preventDefault();choose(e.target.dataset.id);
   }
 };
 $('#zoomIn').onclick=()=>zoom(1.3);

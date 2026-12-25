@@ -4,15 +4,14 @@
 
 Start at the black cell. Choose a white ring to connect a neighbor.
 Select a solid white point to branch or connect two already claimed
-neighbors to close a loop. Claim the reachable cells. Drag to pan, scroll to zoom,
+neighbors to close a loop. Expand as far as you like. Drag to pan, scroll to zoom,
 or use the on-screen controls. Undo removes the last edge.
 
 ## Terrain and visibility
 
 Seeded displacement bends the site layout, while a minimum separation
 keeps neighboring centers distinct. Warped noise creates irregular voids.
-The generator retries the void pattern up to 16 times if fewer than
-60 cells can be reached from the starting point.
+A winding stretch of land through the origin keeps an open route for expansion.
 
 Each populated cell has 8–40 identical regular polygons. Its count sets its weight
 in a power diagram (weighted Voronoi). Site distance is squared distance
@@ -20,10 +19,14 @@ minus `55 × (count − 24)`. Higher counts push boundaries outward.
 The black origin and empty space have zero weight. Empty sites cannot
 be claimed and never appear in the playable graph.
 
-Zoom out to grow the map from 15 × 11 sites to 31 × 27 in four stages.
-The minimum zoom is 25% of the opening view. Each new ring stays until
-restart. A buffer of sites beyond the map keeps old borders stable.
-Only cells connected to the origin count toward the total.
+The map has no fixed boundary. Generation starts at the origin in chunk
+(0, 0). Each chunk contains 15 × 11 sites. Coordinates and seed determine
+its contents, including the buffer used to calculate shared borders.
+The browser keeps the 32 most recently used chunks and stores the player
+graph separately. Returning to a discarded chunk regenerates its terrain.
+
+Zoom out to increase the visible distance. The minimum zoom is 25%
+of the opening view. The center button returns to the selected point.
 
 The fog fades with distance from the nearest point on the controlled graph.
 Extending a branch reveals terrain and undoing it restores the fog.

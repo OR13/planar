@@ -44,7 +44,10 @@ function field(seed, gradient = false) {
   };
 }
 
-const MAX_RING=4;
+const ORIGIN='7,5';
+const COLS=15, ROWS=11;
+const siteKey=(i,j)=>i+','+j;
+const phase=(i,j)=>(i&1)+2*(j&1);
 
 // Displace sites by up to 70 units. Keep room for every future site
 // at its original center, so even the fallback obeys minimum spacing.
@@ -59,7 +62,7 @@ function position(i,j,grid,warpX,warpY,rand) {
     let clear=true;
     for(let u=i-2;u<=i+2 && clear;u++) for(let v=j-2;v<=j+2;v++) {
       if(u===i && v===j) continue;
-      const q=grid.get(u+100*v);
+      const q=phase(u,v)<phase(i,j) && grid.get(siteKey(u,v));
       const distance=q?Math.hypot(x-q.x,y-q.y):Math.hypot(x-100*u-50,y-100*v-50);
       if(distance<(q?59:52)) {clear=false;break;}
     }
@@ -74,7 +77,7 @@ function position(i,j,grid,warpX,warpY,rand) {
 function partition(p,grid) {
   const nearby=[];
   for(let i=p.i-5;i<=p.i+5;i++) for(let j=p.j-5;j<=p.j+5;j++) {
-    const q=grid.get(i+100*j);
+    const q=grid.get(siteKey(i,j));
     if(q && q!==p && (p.x-q.x)**2+(p.y-q.y)**2<300**2) nearby.push(q);
   }
   let poly=[[-160,-160],[160,-160],[160,160],[-160,160]].map(([x,y])=>[x+p.x,y+p.y]);
@@ -97,11 +100,11 @@ function partition(p,grid) {
     if(Math.hypot(a-x,b-y)<1e-6) return;
     const power=q=>((x+a)/2-q.x)**2+((y+b)/2-q.y)**2-q.weight;
     const q=nearby.find(q=>Math.abs(power(q)-power(p))<1e-6);
-    if(q && !q.empty && q.id!==undefined) p.neighbors.push(q.id);
+    if(q && !q.empty) p.neighbors.push(q.id);
   });
 }
 
-function generate(seed,ring=0,attempt=0) {
+function createWorld(seed) {
   const config = rules(seed);
   const random = randomStream(seed);
   const value = field(seed+'v'), gradient = field(seed+'g',true);
@@ -118,48 +121,63 @@ function generate(seed,ring=0,attempt=0) {
     };
   }
   const color = sampler(config.hues,random()), shape = sampler(config.sides,random());
-  const cells=[], grid=new Map();
-  const voids=field(seed+'void'+(attempt||''));
+
+  const voids=field(seed+'void');
   const warpX=field(seed+'west'), warpY=field(seed+'north');
   const channels=field(seed+'channels',true);
-  // Inner rings always consume the same random sequence. Three extra
-  // rings supply guard sites whose IDs are never exposed to gameplay.
-  for(let layer=0;layer<=ring+3;layer++) {
-    const m=2*layer;
-    for(let j=-m;j<11+m;j++) for(let i=-m;i<15+m;i++) {
-      if(layer && i>=2-m && j>=2-m && i<13+m && j<9+m) continue;
-      const id=layer<=ring?cells.length:undefined, home=i===7 && j===5;
-      const [px,py]=position(i,j,grid,warpX,warpY,randomStream(seed+'site'+i+','+j));
+  const bend=random()*Math.PI*2;
+  // One continuous winding strip connects the origin to distant regions.
+  // Its slope is bounded so all cells touched by the curve remain land.
+  const route=x=>5.5+3*(Math.sin((x-7.5)/8+bend)-Math.sin(bend));
+  const cache=new Map();
+  function chunk(col,row) {
+    const key=siteKey(col,row);
+    if(cache.has(key)) {
+      const result=cache.get(key);
+      cache.delete(key);
+      cache.set(key,result);
+      return result;
+    }
+    const grid=new Map(), cells=[];
+    const x0=col*COLS, y0=row*ROWS;
+    // Four parity phases break placement dependencies. Each phase only
+    // queries earlier phases within two sites. Six guard sites suffice
+    // for placement, plus five for clipping at the chunk boundary.
+    for(let pass=0;pass<4;pass++) {
+      const margin=5+2*(3-pass);
+      for(let j=y0-margin;j<y0+ROWS+margin;j++) for(let i=x0-margin;i<x0+COLS+margin;i++) {
+        if(phase(i,j)!==pass) continue;
+        const id=siteKey(i,j);
+        const [x,y]=position(i,j,grid,warpX,warpY,randomStream(seed+'site'+id));
+        grid.set(id,{id,x,y,i,j});
+      }
+    }
+    for(let j=y0-5;j<y0+ROWS+5;j++) for(let i=x0-5;i<x0+COLS+5;i++) {
+      const id=siteKey(i,j),home=id===ORIGIN;
+      const site=grid.get(id);
+      const {x:px,y:py}=site;
+      const local=randomStream(seed+'pigment'+id);
       const x=px/100,y=py/100;
       const u=x/4, v=y/4;
-      const [hue,h] = color(.48*value(u,v)+.45*gradient(u*1.7,v*1.7)+.08*random());
-      const [sides,s] = shape(.42*value(v+7,u)+.4*gradient(v,u+9)+.08*random());
+      const [hue,h] = color(.48*value(u,v)+.45*gradient(u*1.7,v*1.7)+.08*local());
+      const [sides,s] = shape(.42*value(v+7,u)+.4*gradient(v,u+9)+.08*local());
       const chance=h*s;
       const tier=chance<.0005?'Mythic':chance<.0015?'Epic':chance<.004?'Rare':chance<.009?'Uncommon':'Common';
       const density=randomStream(seed+'@'+i+','+j);
       const coast=voids(x/2.9+.7*warpX(x/2,y/2),y/2.9+.7*warpY(x/2,y/2));
       const erosion=channels(x/1.65,y/1.65);
-      const empty=Math.hypot(x-7.5,y-5.5)>1.55 && coast+.78*erosion+.55*(density()-.5)>.16;
+      const empty=Math.abs(y-route(x))>1.6 && coast+.78*erosion+.55*(density()-.5)>.015;
       const count=empty||home?0:8+Math.floor(density()*33);
       const weight=home||empty?0:(count-24)*55;
-      const site={id,i,j,x:x*100,y:y*100,home,hue,sides,chance,tier,count,weight,empty,layer};
-      grid.set(i+100*j,site);
-      if(id!==undefined) cells.push(site);
+      Object.assign(site,{home,hue,sides,chance,tier,count,weight,empty});
+      if(i>=x0 && j>=y0 && i<x0+COLS && j<y0+ROWS) cells.push(site);
     }
+    for(const site of cells) partition(site,grid);
+    cache.set(key,cells);
+    if(cache.size>32) cache.delete(cache.keys().next().value);
+    return cells;
   }
-  for(const p of cells) partition(p,grid);
-  // Always judge the same opening region, even when generating outer
-  // rings. Reroll only the void field if the origin is boxed in.
-  const opening=new Set([82]);
-  for(const id of opening) for(const n of cells[id].neighbors) {
-    if(cells[n].layer===0) opening.add(n);
-  }
-  if(opening.size<60 && attempt<16) return generate(seed,ring,attempt+1);
-  // Mark disconnected islands as inaccessible until a route opens.
-  const reachable=new Set([82]);
-  for(const id of reachable) for(const n of cells[id].neighbors) reachable.add(n);
-  for(const c of cells) c.reachable=reachable.has(c.id);
-  return cells;
+  return {chunk};
 }
 
-if (typeof module !== 'undefined') module.exports = {generate,rules,MAX_RING};
+if(typeof module!=='undefined') module.exports={createWorld,rules,ORIGIN,COLS,ROWS};
