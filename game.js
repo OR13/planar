@@ -106,11 +106,16 @@ function icon(g) {
   }).join(' ');
   return `<svg width="20" height="20" viewBox="0 0 32 32"><polygon points="${pts}" fill="hsl(${g.hue} 85% 60%)"/></svg>`;
 }
+function loopLabel(count) {
+  return count+' loop'+(count===1?'':'s');
+}
 function inventory(bins) {
   credit();
   const products=loopProducts(cells,links,captured,bins);
   built=pathLength(links);
   whiteRate=products.reduce((sum,g)=>sum+g.loops,0);
+  $('#commonLoops').textContent=loopLabel(whiteRate);
+  $('#commonRate').textContent='+'+whiteRate.toFixed(2)+'/s';
   pathRate=products.reduce((sum,g)=>sum+g.pathRate,0);
   showPath();
   $('#empty').hidden=!!products.length;
@@ -119,7 +124,7 @@ function inventory(bins) {
     const parts=item.ingredients.map(g=>
       `<div class="part">${icon(g)}<span>${g.hue}° · ${g.sides} sides</span><span>${g.tier}</span></div>`
     ).join('');
-    const source=item.loops+' loop'+(item.loops===1?'':'s');
+    const source=loopLabel(item.loops);
     return `<section class="item"><div><strong>${name}</strong><small>${source}</small></div>
       ${parts}<div class="production"><span>+${item.rate.toFixed(2)}/s</span>
       <span>×${+item.multiplier.toFixed(2)} → ${+item.pathRate.toPrecision(3)} path/s</span></div></section>`;

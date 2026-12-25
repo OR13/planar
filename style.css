@@ -132,11 +132,7 @@ kbd {font:11px var(--mono)}
  #draftCost {left:8px;font-size:11px}
 }
 
-#resource0 {display:flex;align-items:center;gap:8px;padding:0 0 14px}
-#resource0 strong {white-space:nowrap}
-#resource0 strong::before {content:"";display:inline-block;width:14px;height:2px;margin:0 7px 4px 0;background:white}
 #white {overflow-wrap:anywhere}
-#white::before {content:"×";color:#9da6ad;margin-right:2px}
-#convert {margin-left:auto;flex:none;font:11px var(--mono);padding:0;height:30px;background:none;color:white;text-decoration:underline;text-underline-offset:3px}
-#convert:disabled {color:#acb6bd;opacity:1;text-decoration:none}
+#convert {margin-left:auto;flex:none;font:11px var(--mono);padding:0;height:30px;margin-block:-8px;background:none;color:white;text-decoration:underline;text-underline-offset:3px}
+#convert:disabled {color:#c1cdd4;opacity:1;text-decoration:none}
 #convert:hover:not(:disabled) {background:white;color:var(--ink)}
