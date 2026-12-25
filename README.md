@@ -2,7 +2,7 @@
 
 [Play Planar](https://or13.github.io/planar/)
 
-Drag from the selected white point or an existing junction in the stream.
+Drag from any white node.
 Trace a rough outline around a deposit. The preview follows nearby transit
 points and snaps to the network near the end of a loop. Release to build. Click or use Tab and Enter for single steps.
 Drag away from the graph to pan. Scroll to zoom. Use Menu → Undo last move or press ⌘Z / Ctrl+Z.
@@ -81,10 +81,22 @@ Enclosed colors stay illuminated and brighten slightly until the loop opens.
 
 ## Resource 00
 
-Each productive loop earns one unit of Resource 00 per second in addition
-to its normal output. Select the conversion rate beside Resource 00 to
-exchange every complete group of ten for one extra path each.
-Unspent units stay in reserve until restart.
+Start with 8 units in reserve. Every 35 path consumes one unit per second,
+including branches, shared edges (charged once) and paths between loops.
+Each productive loop supplies one unit per second plus a bonus of 0.2 per
+rarity tier above Common, weighted by polygon count. Converting 10 units
+to one path spends that reserve.
+
+A deficit drains the reserve. At zero, the threatened edge thins and
+turns dashed. Restore a nonnegative net rate within 14 seconds to repair
+it immediately. Trim branches, tighten the graph or capture more colors.
+Open tips fail first, then exposed edges of loops with the most perimeter
+per unit of income. Longest edges break ties. A broken loop releases any
+cells no longer enclosed. Undoing a failure restores the edge with three
+seconds to act if the deficit remains.
+
+Upper tones drift out of tune as the reserve approaches zero. Opening the
+menu or hiding the tab pauses both production and decay.
 
 The graph uses static white SVG lines and nodes. The larger white node
 marks the selection or the tip of the path being drawn.

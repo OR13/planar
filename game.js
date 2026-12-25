@@ -56,27 +56,27 @@ document.addEventListener('visibilitychange',mix);
 let initialScale, world, visible=[], frameKey, radius, steps;
 const captured=new Map(), historyOfMoves=[], edits=[];
 const startingPath=40, unitsPerPath=10;
-let white=0, whiteRate=0;
+let white=0, whiteRate=0, upkeep=0, damage=0, weakest=null;
+let paused=document.hidden;
+function pauseClock() {
+  lastCredit=performance.now();
+  paused=document.hidden||menu.open;
+}
+document.addEventListener('visibilitychange',pauseClock);
 function showWhite() {
-  const units=Math.floor(white/unitsPerPath);
-  const label=Math.floor(white).toLocaleString();
+  const label=white.toFixed(2);
   if($('#white').textContent!==label) $('#white').textContent=label;
-  const button=$('#convert');
-  button.disabled=!units;
-  const note=units?'Convert '+units*unitsPerPath+' units of Resource 00 to '+units+' path':'10 units of Resource 00 convert to 1 path';
-  if(button.title!==note) {
-    button.title=note;
-    button.setAttribute('aria-label',note);
-  }
+  $('#convert').disabled=white<unitsPerPath;
 }
 $('#convert').onclick=()=>{
   credit();
-  const units=Math.floor(white/unitsPerPath);
-  white-=units*unitsPerPath;
-  capacity+=units;
+  if(white<unitsPerPath) return;
+  white-=unitsPerPath;
+  capacity++;
   showWhite();
   showPath();
-  notify('Added '+units+' white path.');
+  showRisk();
+  notify('Added one white path.');
 };
 let capacity, built, pathRate, lastCredit, draftCost=0;
 const pathLength=edges=>networkLength(cells,edges)/100;
@@ -90,14 +90,52 @@ function showPath() {
 function credit() {
   const now=performance.now();
   // Production is simulation time, independent of visible sprites or FPS.
-  const elapsed=(now-lastCredit)/1000;
+  const elapsed=paused?0:(now-lastCredit)/1000;
   capacity+=pathRate*elapsed;
-  white+=whiteRate*elapsed;
+  const state=advanceReserve(white,damage,whiteRate-upkeep,elapsed);
+  white=state.amount;
+  damage=state.damage;
   showWhite();
   lastCredit=now;
   showPath();
 }
-setInterval(credit,250);
+function showRisk() {
+  const deficit=upkeep-whiteRate;
+  const seconds=deficit>1e-9?white/deficit:Infinity;
+  const level=damage/failureTime;
+  const warning=$('#risk');
+  const text=level?'Edge failure in '+Math.ceil(failureTime-damage)+'s · Shorten the graph':
+    seconds<=10?'Reserve empty in '+Math.ceil(seconds)+'s':'';
+  if(warning.textContent!==text) warning.textContent=text;
+  const line=$('#weak');
+  if(level) {
+    line.style.strokeWidth=String(1.6-level);
+    line.style.strokeDasharray=(10-7*level)+' '+(2+5*level);
+  }
+  sound?.tension(Math.max(0,1-seconds/15)*.45+level*.55);
+}
+function failEdge() {
+  const remaining=links.filter(e=>e!==weakest);
+  const bins=loopBins(cells,remaining,captured);
+  const lost=[];
+  for(const [id,c] of captured) {
+    if(bins.some(bin=>bin.members.has(id))) continue;
+    lost.push(c);
+    captured.delete(id);
+  }
+  damage=0;
+  upkeep=0; // Settle the old budget only once at the failure boundary.
+  replaceEdges(remaining,home);
+  edits.at(-1).lost=lost;
+  notify(lost.length?'Loop opened. Production lost.':'An edge failed.');
+}
+function tick() {
+  if(paused) return;
+  credit();
+  if(damage>=failureTime && weakest && !drag) failEdge();
+  showRisk();
+}
+setInterval(tick,250);
 function icon(g) {
   const pts=Array.from({length:g.sides},(_,i)=>{
     const a=2*Math.PI*i/g.sides-Math.PI/2;
@@ -112,8 +150,16 @@ function inventory(bins) {
   credit();
   const products=loopProducts(cells,links,captured,bins);
   built=pathLength(links);
-  whiteRate=products.reduce((sum,g)=>sum+g.loops,0);
-  $('#commonLoops').textContent=loopLabel(whiteRate);
+  const budget=maintenance(cells,links,bins??[]);
+  whiteRate=budget.income;
+  upkeep=budget.upkeep;
+  weakest=budget.weakest;
+  const net=whiteRate-upkeep;
+  if(net>=-1e-9) damage=0;
+  $('#commonLoops').textContent=loopLabel(products.reduce((sum,g)=>sum+g.loops,0));
+  $('#upkeep').textContent='−'+upkeep.toFixed(2)+'/s';
+  $('#net').textContent='Net '+(net< -1e-9?'−':'+')+Math.abs(net).toFixed(2)+'/s';
+  $('#net').classList.toggle('deficit',net< -1e-9);
   $('#commonRate').textContent='+'+whiteRate.toFixed(2)+'/s';
   pathRate=products.reduce((sum,g)=>sum+g.pathRate,0);
   showPath();
@@ -341,7 +387,9 @@ function load(name) {
   captured.clear();
   historyOfMoves.length=0;
   edits.length=0;
-  white=whiteRate=0;
+  white=8;
+  whiteRate=upkeep=damage=0;
+  weakest=null;
   capacity=startingPath;
   built=pathRate=draftCost=0;
   lastCredit=performance.now();
@@ -378,11 +426,16 @@ function render() {
 }
 // Only rebuild the static SVG when the graph changes.
 function drawGraph() {
-  const lines=links.map(([a,b])=>{
+  const stressed=upkeep>whiteRate+1e-9?weakest:null;
+  const segment=([a,b])=>{
     const p=cells[a], q=cells[b];
     return `M${p.x},${p.y}L${q.x},${q.y}`;
-  });
+  };
+  const lines=links.filter(e=>e!==stressed).map(segment);
   $('#edges').setAttribute('d',lines.join(''));
+  $('#weak').setAttribute('d',stressed?segment(stressed):'');
+  $('#weak').removeAttribute('style');
+  showRisk();
   $('#nodes').innerHTML=[...owned].map(id=>{
     const p=cells[id];
     return `<circle cx="${p.x}" cy="${p.y}" r="3.5"/>`;
@@ -720,6 +773,10 @@ function undo() {
     home=previous.home;
     links=previous.links;
     for(const c of previous.added) captured.delete(c.id);
+    if(previous.lost) {
+      for(const c of previous.lost) captured.set(c.id,c);
+      damage=failureTime-3;
+    }
     selected=previous.selected;
     for(const p of previous.points) cells[p.id]=p;
     historyOfMoves.length=0;
@@ -743,8 +800,9 @@ document.addEventListener('keydown',e=>{
 });
 $('#reset').onclick=()=>load(seed);
 $('#newSeed').onclick=$('#shuffle').onclick=()=>load(crypto.getRandomValues(new Uint32Array(1))[0].toString(36));
-$('#help').onclick=()=>{menu.showModal();mix();};
+$('#help').onclick=()=>{menu.showModal();pauseClock();mix();};
 menu.onclose=()=>{
+  pauseClock();
   input.value=seed;
   input.setCustomValidity('');
   mix();

@@ -117,3 +117,23 @@ const kept=collapseEmpty(joinedPoints,joinedEdges,'a',claimed);
 assert.deepEqual(kept,[...square,['b','e']]);
 assert.equal(solveFlow(joinedPoints,kept,'a',faces(joinedPoints,kept)).loops.length,1);
 console.log('Empty loops dissolve while retaining branches and productive faces');
+
+const {maintenance,advanceReserve,failureTime}=require('./graph');
+const budgetBins=[{ids:['a','b','c','d'],members:new Map([
+  ['red',{count:3,tier:'Common'}],['purple',{count:1,tier:'Mythic'}]
+])}];
+const budget=maintenance(p,[...square,['b','e']],budgetBins);
+assert.equal(budget.income,1.2);
+assert.equal(budget.upkeep,5/35);
+assert.deepEqual(budget.weakest,['b','e']);
+assert.deepEqual(advanceReserve(8,0,-2,5),{amount:0,damage:1});
+assert.deepEqual(advanceReserve(0,9,0,1),{amount:0,damage:0});
+assert.deepEqual(advanceReserve(0,12,1,1),{amount:1,damage:0});
+assert.equal(advanceReserve(0,0,-1,100).damage,failureTime);
+const divided=maintenance(board,split,[
+  {ids:['a','b','e','f'],members:new Map([['a',{count:1,tier:'Rare'}]])},
+  {ids:['b','c','d','e'],members:new Map([['b',{count:1,tier:'Common'}]])}
+]);
+assert.deepEqual(divided.weakest,['c','d']);
+assert.equal(divided.upkeep,networkLength(board,split)/3500);
+console.log('Upkeep, rarity, failure priority, reserve exhaustion and recovery passed');

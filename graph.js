@@ -460,3 +460,44 @@ function loopProducts(points,edges,claimed,bins=loopBins(points,edges,claimed)) 
   });
 }
 if(typeof module!=='undefined') Object.assign(module.exports,{loopProducts,collapseEmpty});
+
+// Resource 00 pays for physical length, including inter-loop connectors.
+// Rank exposed edges by perimeter per unit of loop income. Protect shared
+// boundaries, and let an unproductive tip fail before opening any loop.
+const pathPerUnit=35, failureTime=14;
+function maintenance(points,edges,bins) {
+  const adj=adjacency(edges), support=new Map();
+  let income=0;
+  const bonus={Common:0,Uncommon:.2,Rare:.4,Epic:.6,Mythic:.8};
+  for(const {ids,members} of bins) {
+    if(!members.size) continue;
+    let weight=0,extra=0;
+    for(const c of members.values()) {
+      weight+=c.count;
+      extra+=c.count*(bonus[c.tier]??0);
+    }
+    const rate=1+extra/weight;
+    income+=rate;
+    const perimeter=ids.reduce((s,a,i)=>s+distance(points[a],points[ids[(i+1)%ids.length]]),0);
+    ids.forEach((a,i)=>{
+      const key=linkKey(a,ids[(i+1)%ids.length]);
+      support.set(key,support.has(key)?0:perimeter/rate);
+    });
+  }
+  let weakest=null,priority=-1,longest=0;
+  for(const edge of edges) {
+    const [a,b]=edge,len=distance(points[a],points[b]);
+    const tip=adj.get(a).length===1||adj.get(b).length===1;
+    const score=tip?Infinity:(support.get(linkKey(a,b))??0);
+    if(score>priority || (score===priority && len>longest)) {
+      weakest=edge;priority=score;longest=len;
+    }
+  }
+  return {income,upkeep:networkLength(points,edges)/(100*pathPerUnit),weakest};
+}
+function advanceReserve(amount,damage,net,seconds) {
+  if(net>=-1e-9) return {amount:amount+Math.max(0,net)*seconds,damage:0};
+  const uncovered=Math.max(0,seconds-amount/(-net));
+  return {amount:Math.max(0,amount+net*seconds),damage:Math.min(failureTime,damage+uncovered)};
+}
+if(typeof module!=='undefined') Object.assign(module.exports,{maintenance,advanceReserve,failureTime});

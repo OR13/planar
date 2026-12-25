@@ -70,7 +70,7 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 .claimed .zone {fill:hsl(var(--h) 54% calc(4% + (14% + 10% * var(--height)) * var(--fade)));stroke:none}
 .claimed .glyphs {fill:hsl(var(--h) 90% calc(18% + (50% + 8% * var(--height)) * var(--fade)))}
 #level {display:block;font:10px/24px var(--mono);text-align:center;color:var(--ink);background:var(--paper);border-top:1px solid var(--line)}
-#edges {fill:none;stroke-width:1.6;vector-effect:non-scaling-stroke}
+#edges,#weak {fill:none;stroke-width:1.6;vector-effect:non-scaling-stroke}
 #network circle {stroke-width:2;vector-effect:non-scaling-stroke}
 
 .bridge .zone {fill:#080b0e}
@@ -134,3 +134,8 @@ kbd {font:11px var(--mono)}
 #convert {margin-left:auto;flex:none;font:11px var(--mono);padding:0;height:30px;margin-block:-8px;background:none;color:white;text-decoration:underline;text-underline-offset:3px}
 #convert:disabled {color:#c1cdd4;opacity:1;text-decoration:none}
 #convert:hover:not(:disabled) {background:white;color:var(--ink)}
+
+.ledger {font-size:11px;margin-top:8px;color:#acb6bd}
+#net.deficit,#risk {color:#ffac88}
+#risk {position:absolute;left:50%;bottom:68px;transform:translateX(-50%);pointer-events:none;background:#080b0ded;font:12px var(--mono);padding:9px 12px;width:max-content;max-width:72%}
+#risk:empty {display:none}

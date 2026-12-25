@@ -24,8 +24,9 @@
   <image id="lights" x="-1000" y="-1000" width="3500" height="3100"/>
 </mask>
 </defs>
-<g mask="url(#fog)"><g id="terrain"></g><g id="network"><path id="edges"/><g id="nodes"/><g id="preview"/><circle id="selection" r="7"/></g></g>
+<g mask="url(#fog)"><g id="terrain"></g><g id="network"><path id="edges"/><path id="weak"/><g id="nodes"/><g id="preview"/><circle id="selection" r="7"/></g></g>
 </svg>
+<div id="risk"></div>
 <div id="draftCost"></div>
 <output id="hint" role="status"></output>
 <div id="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="center" aria-label="Center on selection">◎</button><button id="zoomOut" aria-label="Zoom out">−</button><output id="level"></output></div>
@@ -36,7 +37,9 @@
 <section class="item" id="resource0">
 <div><strong>Resource 00</strong><small id="commonLoops">0 loops</small></div>
 <div class="part"><svg width="20" height="20" aria-hidden="true"><path d="M2 10H18" stroke="white" stroke-width="2"/></svg><span>Available</span><span id="white">0</span></div>
-<div class="production"><span id="commonRate">+0.00/s</span><button id="convert" disabled>10 → 1 path</button></div>
+<div class="ledger"><span>Income</span><span id="commonRate">+0.00/s</span></div>
+<div class="ledger"><span>Upkeep</span><span id="upkeep">−0.00/s</span></div>
+<div class="production"><span id="net">+0.00/s</span><button id="convert" title="Spend 10 Resource 00 for one path" disabled>10 → 1 path</button></div>
 </section>
 <div id="resources"></div>
 <p id="empty">Surround colored cells to make more white path. Rarer colors and shapes give you more path per unit.</p>
@@ -60,7 +63,8 @@
 <p>Connect back to the graph to surround colored cells. Right-click a point to remove it and its incident edges. Right-click the origin or its dangling trail to move the start to the remaining graph. Loop points are protected. Right-click inside a loop or on open ground to tighten the entire network. This shortens connections between loops while keeping resources enclosed. Undo restores the previous layout.</p>
 <p>You start with 40 white path. Longer routes cost more. Shortening a route returns the difference. If you run out before capturing a color, restart or try a new seed.</p>
 <p>Each loop makes one resource. Multiple colors or shapes make a slower composite. Two types produce at ⅛ of their combined rate, three at 1/27. Every 400 common units become one white path. Uncommon, rare, epic and mythic resources give 2, 3, 4 and 5 times as much.</p>
-<p>Each productive loop also earns one unit of Resource 00 per second. Select the conversion rate beside Resource 00 to turn every group of ten into one extra path. Leftover units stay in reserve.</p>
+<p>You start with 8 Resource 00. Every 35 path costs 1 per second. Each productive loop earns 1 per second plus a rarity bonus. Spend 10 for one extra path or save it for upkeep.</p>
+<p>When reserves run dry, a white edge thins and turns dashed. You have 14 seconds to cover upkeep. Right-click open ground to tighten, prune a branch or close another loop. Open ends fail first, then inefficient loops. The menu pauses play.</p>
 <p>Enclosed colors brighten while the loop stays closed.</p>
 <div class="elevation"><span>Low</span><i></i><span>High</span></div>
 <p>Red marks the lowlands and violet the peaks. Polygons get fewer and darker toward each patch’s edge.</p>

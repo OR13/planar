@@ -157,7 +157,17 @@ function makeAudio(ctx) {
       timer=setInterval(schedule,60);
     }
   }
-  return {tune,update,mode};
+  // Detune the upper octave against the stable bass as reserves drain.
+  let previous=0;
+  function tension(amount) {
+    if(amount===previous) return;
+    previous=amount;
+    for(let i=7;i<voices.length;i++) {
+      const cents=(i%2?1:-1)*(i<14?32:55)*amount;
+      voices[i].filter.detune.setTargetAtTime(cents,ctx.currentTime,.24);
+    }
+  }
+  return {tune,update,mode,tension};
 }
 
 if(typeof module!=='undefined') module.exports={scoreGraph};
