@@ -54,17 +54,16 @@ $('#key').onchange=e=>sound?.tune(e.target.value);
 $('#volume').oninput=mix;
 document.addEventListener('visibilitychange',mix);
 let initialScale, world, visible=[], frameKey, radius, steps;
-const particles=particleFlow($('#particles'));
 const captured=new Map(), historyOfMoves=[], edits=[];
-const startingPath=40, particlesPerPath=10;
+const startingPath=40, unitsPerPath=10;
 let white=0, whiteRate=0;
 function showWhite() {
-  const units=Math.floor(white/particlesPerPath);
+  const units=Math.floor(white/unitsPerPath);
   const label=Math.floor(white).toLocaleString();
   if($('#white').textContent!==label) $('#white').textContent=label;
   const button=$('#convert');
   button.disabled=!units;
-  const note=units?'Convert '+units*particlesPerPath+' units of Common to '+units+' path':'10 units of Common convert to 1 path';
+  const note=units?'Convert '+units*unitsPerPath+' units of Resource 00 to '+units+' path':'10 units of Resource 00 convert to 1 path';
   if(button.title!==note) {
     button.title=note;
     button.setAttribute('aria-label',note);
@@ -72,8 +71,8 @@ function showWhite() {
 }
 $('#convert').onclick=()=>{
   credit();
-  const units=Math.floor(white/particlesPerPath);
-  white-=units*particlesPerPath;
+  const units=Math.floor(white/unitsPerPath);
+  white-=units*unitsPerPath;
   capacity+=units;
   showWhite();
   showPath();
@@ -353,7 +352,7 @@ function load(name) {
   $('#terrain').replaceChildren();
   cells=Object.fromEntries(world.chunk(0,0).map(c=>[c.id,c]));
   owned=new Set([home]);
-  particles.update(cells,links,[],home);
+  drawGraph();
   frameKey=null;
   updateScore();
   selected=home;
@@ -373,13 +372,24 @@ function render() {
   const bins=loopBins(cells,links,captured);
   inventory(bins);
   owned=new Set([home,...links.flat()]);
-  particles.update(cells,links,bins,home);
+  drawGraph();
   updateScore();
   stream(true);
 }
+// Only rebuild the static SVG when the graph changes.
+function drawGraph() {
+  const lines=links.map(([a,b])=>{
+    const p=cells[a], q=cells[b];
+    return `M${p.x},${p.y}L${q.x},${q.y}`;
+  });
+  $('#edges').setAttribute('d',lines.join(''));
+  $('#nodes').innerHTML=[...owned].map(id=>{
+    const p=cells[id];
+    return `<circle cx="${p.x}" cy="${p.y}" r="3.5"/>`;
+  }).join('');
+}
 function draw() {
   steps=targets(selected);
-  $('#network').innerHTML='<g id="preview"></g>';
   for(const c of visible) {
     const mine=owned.has(c.id), next=steps.has(c.id);
     const el=elements.get(c.id);
@@ -398,8 +408,6 @@ function draw() {
     el.setAttribute('aria-disabled',String(!mine&&!next));
     el.setAttribute('aria-pressed',String(mine||captured.has(c.id)));
   }
-  const p=cells[selected];
-  $('#nodes').innerHTML=`<circle cx="${p.x}" cy="${p.y}" r="7" fill="white"/>`;
   preview();
   $('#undo').disabled=!links.length&&!edits.length;
   $('#score').textContent=`${links.length} edge${links.length===1?'':'s'} · ${captured.size} enclosed`;
@@ -419,7 +427,6 @@ function choose(id) {
   if(Math.abs(x-cx)*scale>map.clientWidth/2-80 || Math.abs(y-cy)*scale>map.clientHeight/2-80) center();
 }
 function view() {
-  particles.invalidate();
   const w=map.clientWidth/scale,h=map.clientHeight/scale;
   stream();
   $('#zoomIn').disabled=scale>=3;
@@ -443,6 +450,7 @@ map.onwheel=e=>{
 function preview(id) {
   draftCost=drag?.build && drag.moved?pathLength(asEdges(drag.path.concat(drag.snap))):0;
   showPath();
+  let marker=cells[selected];
   if(drag?.build && drag.moved) {
     const path=drag.path.concat(drag.snap);
     const coords=path.map(id=>cells[id]);
@@ -455,8 +463,10 @@ function preview(id) {
     const tip=cells[path.at(-1)];
     const ghost=drag.snap.length?'':`<line x1="${tip.x}" y1="${tip.y}" x2="${drag.last.x}" y2="${drag.last.y}"/>`;
     $('#preview').innerHTML=`<path class="drawing" d="${line}"/>${ghost}`;
-    $('#nodes').innerHTML=`<circle cx="${tip.x}" cy="${tip.y}" r="7" fill="white"/>`;
+    marker=tip;
   } else $('#preview').innerHTML=steps.has(id)?edgePath([selected,id]):'';
+  $('#selection').setAttribute('cx',marker.x);
+  $('#selection').setAttribute('cy',marker.y);
 }
 // Routing must see the whole network, including offscreen chunks.
 function ensureSite(id) {
@@ -497,7 +507,7 @@ function removePoint(id) {
   const remaining=links.filter(([a,b])=>a!==id && b!==id);
   const survivors=new Set(remaining.flat());
   const neighbors=links.filter(edge=>edge.includes(id)).flat().filter(n=>n!==id);
-  // Keep pressure and visibility anchored to the surviving network.
+  // Keep visibility anchored to the surviving network.
   // For the last edge the opposite endpoint becomes the sole build point.
   const neighbor=neighbors.find(n=>survivors.has(n));
   const anchor=id!==home?home:neighbor??remaining[0]?.[0]??neighbors[0];
@@ -513,7 +523,7 @@ map.oncontextmenu=e=>{
     const d=Math.hypot(point.x-cells[id].x,point.y-cells[id].y);
     if(d<distance) {closest=id;distance=d;}
   }
-  // A tiny origin spur can be easier to hit along its particle trail.
+  // A tiny origin spur can be easier to hit along its line.
   if(!closest) {
     const neighbors=adjacency(links).get(home);
     if(neighbors?.length===1) {

@@ -24,9 +24,8 @@
   <image id="lights" x="-1000" y="-1000" width="3500" height="3100"/>
 </mask>
 </defs>
-<g mask="url(#fog)"><g id="terrain"></g><g id="network"></g><g id="nodes"></g></g>
+<g mask="url(#fog)"><g id="terrain"></g><g id="network"><path id="edges"/><g id="nodes"/><g id="preview"/><circle id="selection" r="7"/></g></g>
 </svg>
-<canvas id="particles" aria-hidden="true"></canvas>
 <div id="draftCost"></div>
 <output id="hint" role="status"></output>
 <div id="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="center" aria-label="Center on selection">◎</button><button id="zoomOut" aria-label="Zoom out">−</button><output id="level"></output></div>
@@ -35,7 +34,7 @@
 <div class="sideTitle"><h2>Resources</h2><button id="hide" aria-label="Hide resources">×</button></div>
 <div class="bar"></div>
 <section class="item" id="resource0">
-<div><strong>Common</strong><small id="commonLoops">0 loops</small></div>
+<div><strong>Resource 00</strong><small id="commonLoops">0 loops</small></div>
 <div class="part"><svg width="20" height="20" aria-hidden="true"><path d="M2 10H18" stroke="white" stroke-width="2"/></svg><span>Available</span><span id="white">0</span></div>
 <div class="production"><span id="commonRate">+0.00/s</span><button id="convert" disabled>10 → 1 path</button></div>
 </section>
@@ -57,12 +56,12 @@
 <p id="audioStatus" role="status">Brown noise plays here. On the map, each new edge adds a note. Branches add rhythm and loops add echoes.</p>
 <button id="resume">Return to map →</button>
 <h3>How to play</h3>
-<p>Drag from the white point or a particle stream to extend the graph. Trace a rough outline around a deposit. The preview follows nearby transit points and snaps closed near your starting path. Release to build it. You can also click one step at a time.</p>
+<p>Drag from any white node to extend the graph. Trace a rough outline around a deposit. The preview follows nearby transit points and snaps closed near your starting path. Release to build it. You can also click one step at a time.</p>
 <p>Connect back to the graph to surround colored cells. Right-click a point to remove it and its incident edges. Right-click the origin or its dangling trail to move the start to the remaining graph. Loop points are protected. Right-click inside a loop or on open ground to tighten the entire network. This shortens connections between loops while keeping resources enclosed. Undo restores the previous layout.</p>
 <p>You start with 40 white path. Longer routes cost more. Shortening a route returns the difference. If you run out before capturing a color, restart or try a new seed.</p>
 <p>Each loop makes one resource. Multiple colors or shapes make a slower composite. Two types produce at ⅛ of their combined rate, three at 1/27. Every 400 common units become one white path. Uncommon, rare, epic and mythic resources give 2, 3, 4 and 5 times as much.</p>
-<p>Each productive loop also earns one unit of Common per second. Select the conversion rate beside Common to turn every group of ten into one extra path. Leftover units stay in reserve.</p>
-<p>Enclosed colors brighten and send white particles into the nearest part of their loop. Particles burst at open ends.</p>
+<p>Each productive loop also earns one unit of Resource 00 per second. Select the conversion rate beside Resource 00 to turn every group of ten into one extra path. Leftover units stay in reserve.</p>
+<p>Enclosed colors brighten while the loop stays closed.</p>
 <div class="elevation"><span>Low</span><i></i><span>High</span></div>
 <p>Red marks the lowlands and violet the peaks. Polygons get fewer and darker toward each patch’s edge.</p>
 <p>Your graph lights the map. Extend a branch to see through the fog. The world has no outer edge. New chunks load as you explore. Zoom out to see farther, down to 25%.</p>
@@ -73,5 +72,5 @@
 <p>Use a name, hue angles (0–359), side counts (3–12) and a power (0–6). Earlier hues and higher side counts are more common. Zero gives equal weights.</p>
 <p>Rarity runs from Common through Uncommon, Rare and Epic to Mythic. Inspect a cell to see its odds.</p>
 </dialog>
-<script src="world.js"></script><script src="audio.js"></script><script src="graph.js"></script><script src="particles.js"></script><script src="game.js"></script>
+<script src="world.js"></script><script src="audio.js"></script><script src="graph.js"></script><script src="game.js"></script>
 </body></html>
