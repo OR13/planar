@@ -9,7 +9,7 @@ function scoreGraph(cells, edges) {
     const c = cells[b];
     return {
       pitch: c.home ? 7 : Math.floor(c.hue*7/360) + (c.sides>6 ? 14 : 7),
-      pan: (c.x-750)/1000,
+      pan: Math.tanh((c.x-750)/1000),
       length: .45+c.sides*.09
     };
   });

@@ -4,8 +4,25 @@
 
 Start at the black cell. Choose a neighbor on a dashed line to connect its
 center. Select a claimed cell to branch or connect two already claimed
-neighbors to close a loop. Reach all 165 cells. Drag to pan, scroll to zoom,
+neighbors to close a loop. Claim the reachable cells. Drag to pan, scroll to zoom,
 or use the on-screen controls. Undo removes the last edge.
+
+## Terrain and visibility
+
+Each populated cell has 8–40 regular polygons. Its count sets its weight
+in a power diagram (weighted Voronoi). Site distance is squared distance
+minus `55 × (count − 24)`. Higher counts push boundaries outward.
+The black origin and empty space have zero weight. Empty sites cannot
+be claimed and never appear in the playable graph.
+
+Zoom out to grow the map from 15 × 11 sites to 31 × 27 in four stages.
+The minimum zoom is 25% of the opening view. Each new ring stays until
+restart. A buffer of sites beyond the map keeps old borders stable.
+Only cells connected to the origin count toward the total.
+
+The fog fades with distance from the nearest point on the controlled graph.
+Extending a branch reveals terrain and undoing it restores the fog.
+Claimed polygons retain a faint tint of their original color.
 
 ## Share a world
 
@@ -33,9 +50,9 @@ Open index.html directly or run a local static server. Run `node world.test.js`
 to check deterministic generation, configuration, connectivity, spatial
 correlation and edge crossings. No build step is required.
 
-world.js clips a rectangle against site bisectors. A shared Voronoi edge
+world.js clips each region against weighted bisectors. A shared edge
 enables a straight connection between the two generating sites in the
-Delaunay graph. game.js draws the clusters and handles graph editing.
+weighted Delaunay graph. game.js draws the clusters and handles graph editing.
 
 GitHub Pages publishes the repository root on pushes to main.
 
