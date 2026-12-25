@@ -12,7 +12,7 @@ function rules(seed) {
     throw Error('Use name|hues|sides|power with power from 0 to 6.');
   return {
     hues: list(colors, Array.from({length:20}, (_,i) => i*15), 0,359),
-    sides: list(shapes, [3,4,5,6,7,8,9,10,11,12], 3,12),
+    sides: list(shapes, [12,11,10,9,8,7,6,5,4,3], 3,12),
     power: +power
   };
 }
@@ -112,7 +112,8 @@ function createWorld(seed) {
   function sampler(values, phase) {
     // Keep rarity attached to each seed entry even when we sort the
     // palette by elevation, so custom color lists also rise in hue order.
-    const entries=values.map((value,i)=>({value,weight:(1+i/4)**-config.power}));
+    const ordered=values===config.sides?[...values].sort((a,b)=>b-a):values;
+    const entries=ordered.map((value,i)=>({value,weight:(1+i/4)**-config.power}));
     if(values===config.hues) entries.sort((a,b)=>a.value-b.value);
     const weights=entries.map(e=>e.weight);
     const sum = weights.reduce((a,b) => a+b);
@@ -128,37 +129,98 @@ function createWorld(seed) {
 
   const warpX=field(seed+'west'), warpY=field(seed+'north');
   const cache=new Map();
-  // Leave a transit band where two patches compete for the same site.
-  // Larger patches can grow on gentle slopes, away from nearby peaks.
-  function paint(site,grid) {
-    if(site.home) return;
-    let center, distance=Infinity, second=Infinity;
-    for(let i=site.i-5;i<=site.i+5;i++) for(let j=site.j-5;j<=site.j+5;j++) {
-      const q=grid.get(siteKey(i,j));
-      if(!q.peak) continue;
-      const d=Math.hypot(q.x-site.x,q.y-site.y);
-      if(d<distance) {second=distance;distance=d;center=q;}
-      else second=Math.min(d,second);
+  // Sample elongated, warped ridgelines in a rotated coordinate frame.
+  // Both axes vary continuously, independently of chunk boundaries.
+  const angle=random()*Math.PI, cos=Math.cos(angle), sin=Math.sin(angle);
+  // Keep the origin between ridges, including after noise warping.
+  let offset=random()*9;
+  const start=offset+1.2*warpX(0,0);
+  if(start<3 || start>6) offset+=4.5-start;
+  const ranges=new Map();
+  function ridge(u,v) {
+    return v+offset+1.5*Math.sin(u*.58+v*.19)+1.2*warpX(u/3,v/4)+.42*gradient(u,v);
+  }
+  function slopeAt(range,row,u,v) {
+    const along=(u-range.mid)/range.length;
+    const breadth=range.width*(1+.26*warpY(u/2,v/3));
+    return Math.hypot(along,(ridge(u,v)-9*row)/breadth);
+  }
+  // Intersect the same scalar field used for elevation with a small
+  // triangular mesh. Grid alignment keeps lines continuous across sites.
+  function contours(c) {
+    const [col,row]=c.center.split(',').map(Number);
+    const rng=randomStream(seed+'range'+c.center);
+    const range={mid:14*col-9*randomStream(seed+'row'+row)(),length:4.4+1.5*rng(),width:1.25+.62*rng()};
+    const xs=c.poly.map(p=>p[0]),ys=c.poly.map(p=>p[1]);
+    const stride=16;
+    let previous=[],path='';
+    function triangle(a,b,d) {
+      const lo=Math.min(a.z,b.z,d.z),hi=Math.max(a.z,b.z,d.z);
+      for(let level=.14;level<1.3;level+=.17) {
+        if(lo>=level||hi<level) continue;
+        let cmd='M';
+        for(const [p,q] of [[a,b],[b,d],[d,a]]) {
+          if((p.z<level)===(q.z<level)) continue;
+          const f=(level-p.z)/(q.z-p.z);
+          path+=cmd+(p.x+f*(q.x-p.x)).toFixed(2)+','+(p.y+f*(q.y-p.y)).toFixed(2);
+          cmd='L';
+        }
+      }
     }
-    const reach=186+60*gradient(site.x/330,site.y/330);
-    if(distance>reach || (distance>0 && second-distance<182)) {
-      site.bridge=true;
-      return;
+    for(let y=Math.floor(Math.min(...ys)/stride)*stride;y<=Math.max(...ys)+stride;y+=stride) {
+      const line=[];
+      for(let x=Math.floor(Math.min(...xs)/stride)*stride;x<=Math.max(...xs)+stride;x+=stride) {
+        const dx=(x-750)/100,dy=(y-550)/100;
+        const z=slopeAt(range,row,cos*dx+sin*dy,cos*dy-sin*dx);
+        const i=line.length;
+        line.push({x,y,z});
+        if(i && previous.length) {
+          triangle(previous[i-1],previous[i],line[i]);
+          triangle(previous[i-1],line[i-1],line[i]);
+        }
+      }
+      previous=line;
     }
-    const x=center.x/100,y=center.y/100;
-    const z=.68*value(x/5,y/5)+.44*gradient(x/3,y/3);
-    const [hue,h]=color(z);
-    const [sides,s]=shape(.58*value(y/4+7,x/4)+.32*gradient(y/3,x/3+9));
+    return path;
+  }
+  function paint(site) {
+    const home=site.id===ORIGIN;
+    Object.assign(site,{home,bridge:!home,count:0,weight:0,fade:0,hue:0,sides:0});
+    if(home || Math.hypot(site.x-750,site.y-550)<150) return;
+    const x=site.x/100-7.5,y=site.y/100-5.5;
+    const u=cos*x+sin*y, v=cos*y-sin*x;
+    const f=ridge(u,v);
+    const row=Math.round(f/9);
+    const shift=9*randomStream(seed+'row'+row)();
+    const col=Math.round((u+shift)/14);
+    const center=siteKey(col,row);
+    let range=ranges.get(center);
+    if(!range) {
+      const rng=randomStream(seed+'range'+center);
+      const mid=14*col-shift;
+      range={mid,length:4.4+1.5*rng(),width:1.25+.62*rng(),
+        color:color(.8*value(mid/18,row*.8)+.42*gradient(mid/10,row*.85)),
+        shape:shape(.68*value(row*.8+7,mid/19)+.32*gradient(row,mid/13))};
+      if(ranges.size>=256) ranges.delete(ranges.keys().next().value);
+      ranges.set(center,range);
+    }
+    const along=(u-range.mid)/range.length;
+    const breadth=range.width*(1+.26*warpY(u/2,v/3));
+    const across=(f-9*row)/breadth;
+    const slope=Math.hypot(along,across);
+    if(slope>=1) return;
+    site.bridge=false;
+    const [hue,h]=range.color, [sides,s]=range.shape;
     const chance=h*s;
     const tier=chance<.0005?'Mythic':chance<.0015?'Epic':chance<.004?'Rare':chance<.009?'Uncommon':'Common';
-    const density=randomStream(seed+'patch'+center.id);
-    const rich=density()<.002 && distance===0;
-    const base=5+Math.floor(6*density()**2);
-    const fade=distance===0?1:Math.max(.12,.92-distance/295);
-    const count=rich?32+Math.floor(9*density()):Math.max(1,Math.floor(base*fade));
+    const density=randomStream(seed+'patch'+site.id);
+    const rich=slope<.35 && density()<.002;
+    const fade=Math.max(.14,1-slope**1.5);
+    const count=rich?32+Math.floor(9*density()):Math.max(1,Math.round((5+4*density())*fade));
     const weight=Math.min(880,125*(count-4));
     const height=hue/Math.max(285,...config.hues);
-    Object.assign(site,{peakX:center.x,peakY:center.y,center:center.id,hue,height,sides,chance,tier,count,weight,fade,rich});
+    const tangent=angle-Math.atan2(ridge(u+.15,v)-ridge(u-.15,v),ridge(u,v+.15)-ridge(u,v-.15));
+    Object.assign(site,{tangent,across,center,hue,height,sides,chance,tier,count,weight,fade,rich});
   }
   function chunk(col,row) {
     const key=siteKey(col,row);
@@ -172,9 +234,9 @@ function createWorld(seed) {
     const x0=col*COLS, y0=row*ROWS;
     // Four parity phases break placement dependencies. Each phase only
     // queries earlier phases within two sites. Six guard sites suffice
-    // for placement, plus five for clipping and eight for patch assignment.
+    // for placement, plus five for clipping.
     for(let pass=0;pass<4;pass++) {
-      const margin=13+2*(3-pass);
+      const margin=5+2*(3-pass);
       for(let j=y0-margin;j<y0+ROWS+margin;j++) for(let i=x0-margin;i<x0+COLS+margin;i++) {
         if(phase(i,j)!==pass) continue;
         const id=siteKey(i,j);
@@ -182,21 +244,9 @@ function createWorld(seed) {
         grid.set(id,{id,x,y,i,j});
       }
     }
-    for(let j=y0-13;j<y0+ROWS+13;j++) for(let i=x0-13;i<x0+COLS+13;i++) {
-      const id=siteKey(i,j),home=id===ORIGIN;
-      const rank=home?-1:randomStream(seed+'@'+id)();
-      Object.assign(grid.get(id),{home,bridge:false,rank,count:0,weight:0,fade:0,hue:0,sides:0});
-    }
-    for(let j=y0-10;j<y0+ROWS+10;j++) for(let i=x0-10;i<x0+COLS+10;i++) {
-      const site=grid.get(siteKey(i,j));
-      site.peak=!site.home;
-      for(let x=i-3;x<=i+3 && site.peak;x++) for(let y=j-3;y<=j+3;y++) {
-        if(grid.get(siteKey(x,y)).rank>site.rank) site.peak=false;
-      }
-    }
     for(let j=y0-5;j<y0+ROWS+5;j++) for(let i=x0-5;i<x0+COLS+5;i++) {
       const site=grid.get(siteKey(i,j));
-      paint(site,grid);
+      paint(site);
       if(i>=x0 && j>=y0 && i<x0+COLS && j<y0+ROWS) cells.push(site);
     }
     for(const site of cells) partition(site,grid);
@@ -204,31 +254,7 @@ function createWorld(seed) {
     if(cache.size>32) cache.delete(cache.keys().next().value);
     return cells;
   }
-  return {chunk};
+  return {chunk,contours};
 }
 
-// A draft is a simple path through unoccupied transit centers. The
-// final step can also cross one diamond automatically, as before.
-function routesFrom(cells,start,links,trail=[]) {
-  const used=new Set(trail);
-  const linked=new Set();
-  for(const [a,b,via=[]] of links) {
-    for(const id of via) used.add(id);
-    if(a===start) linked.add(b);
-    if(b===start) linked.add(a);
-  }
-  const routes=new Map(), steps=new Set();
-  const tip=trail.at(-1)??start;
-  function add(id,path) {
-    if(cells[id] && !cells[id].bridge && id!==start && !linked.has(id) && !routes.has(id))
-      routes.set(id,path);
-  }
-  for(const id of cells[tip].neighbors) {
-    if(cells[id]?.bridge && !used.has(id)) steps.add(id);
-    else add(id,trail);
-  }
-  for(const id of steps) for(const n of cells[id].neighbors) add(n,[...trail,id]);
-  return {routes,steps};
-}
-
-if(typeof module!=='undefined') module.exports={routesFrom,createWorld,rules,ORIGIN,COLS,ROWS};
+if(typeof module!=='undefined') module.exports={createWorld,rules,ORIGIN,COLS,ROWS};

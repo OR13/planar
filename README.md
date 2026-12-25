@@ -2,36 +2,31 @@
 
 [Play Planar](https://or13.github.io/planar/)
 
-Start at the black cell. Choose a bright diamond to start a path or a white ring to claim a cell.
-Select a solid white point to branch or connect two already claimed
-neighbors to close a loop. Expand as far as you like. Drag to pan, scroll to zoom,
-or use the on-screen controls. Undo removes the last edge.
+Drag from the white origin or an existing graph point through neighboring
+diamonds. Click diamonds individually or use Tab and Enter for single steps.
+Drag away from the graph to pan. Scroll to zoom. Undo removes the last edge.
+
+## Capture and production
+
+Graph edges can only connect transit points and the origin. Close a loop to
+collect the colored cells whose centers lie inside. Overlapping loops count
+each cell once. Undoing a capture reduces the rate but keeps accrued units.
+
+The sidebar combines matching hue and side counts and sorts by hue, then
+descending side count. Each group generates `polygon count × (1 + elevation)`
+units per second, where elevation is hue divided by the greater of 285 and
+the highest configured hue. On small screens choose Yield to see the panel.
 
 ## Terrain and visibility
 
-Seeded displacement bends the site layout, while a minimum separation
-keeps neighboring centers distinct. Widely spaced local peaks seed
-color patches. A site becomes dark transit space when it is too far
-from the nearest peak or lies between competing peaks.
-
-The default elevation palette runs from red at the bottom to violet
-at the top. A patch uses one hue and one polygon shape. Its center has
-5–10 polygons, with a 0.2% chance of a dense center with 32–40. As
-distance from the center increases, the polygons fade toward black and
-their count falls to as few as one. Polygons form rings on peaks and
-follow curved contours along the slopes. When a contour will not fit,
-the shapes pack into the cell. All polygons in a cell have equal size.
+Warped ridgelines run across the terrain. The polygons follow elevation
+contours, thinning and fading as they approach dark valleys. A ridge has
+one hue and shape. A site normally holds 1–9 equal-sized polygons. Near
+the crest, a site has a 0.2% chance of holding 32–40.
 
 The power diagram uses squared distance minus the site weight
 `min(880, 125 × (count − 4))`. Higher counts push boundaries outward.
 The origin and transit sites have zero weight.
-
-Every site participates in the graph. Follow bright diamonds to trace
-a path of any length, then choose a white ring to finish. You can also
-choose a ring one diamond away to cross that diamond automatically.
-Transit sites stay unclaimed, and each can carry one connection.
-Undo backs up one unfinished step or removes one completed connection.
-Cancel or Escape discards the entire unfinished path.
 
 The map has no fixed boundary. Generation starts at the origin in chunk
 (0, 0). Each chunk contains 15 × 11 sites. Coordinates and seed determine
@@ -44,8 +39,16 @@ of the opening view. The center button returns to the selected point.
 
 The fog fades with distance from the nearest point on the controlled graph.
 Extending a branch reveals terrain and undoing it restores the fog.
-Claimed cells lose their borders. Their polygons retain a faint tint
-of their original color. Candidate rings glow inward around black centers.
+Enclosed polygons retain a faint tint of their original color.
+
+## Particle flow
+
+Edge conductance decreases with length. The origin supplies pressure,
+open ends drain it, and junctions balance the incident flows with a small
+loss. White particles choose outgoing branches in proportion to flow
+and burst at open ends. A separate circulation follows each closed
+cycle. Its speed depends on pressure and total resistance. The animation
+respects the system reduced-motion preference.
 
 ## Share a world
 
@@ -60,6 +63,7 @@ A seed can contain four fields separated by pipes, for example
 3. Distinct polygon side counts from 3 to 12, defaulting to that full range
 4. Power from 0 to 6, defaulting to 1.45
 
+Hues use seed order. Side counts are ranked from highest to lowest.
 Each list uses zero-based weights `w(i) = (1 + i/4)^(-power)` divided by
 their sum. The product of the two normalized weights gives the pair's
 nominal probability. Below 0.05% is Mythic, below 0.15% Epic, below 0.4%
@@ -71,7 +75,8 @@ related value and gradient noise fields. A single world may omit rare pairs.
 
 Open index.html directly or run a local static server. Run `node world.test.js`
 to check deterministic generation, configuration, connectivity, spatial
-correlation and edge crossings. No build step is required.
+correlation and edge crossings. Run `node graph.test.js` and `node audio.test.js`
+for enclosure, resources, flow and music tests. No build step is required.
 
 world.js clips each region against weighted bisectors. A shared edge
 enables a straight connection between the two generating sites in the
@@ -85,7 +90,7 @@ Sound defaults to on. Use the speaker button or Menu to mute it. The menu plays 
 brown noise. Return to the map to hear resonant noise tuned to Camelot
 1A, the initial and only option in the key selector.
 
-Each connection plays a tone. Hue selects a scale degree, side count
+Each connection plays a tone. Direction selects a scale degree, edge length
 affects register and decay, and horizontal position controls stereo pan.
 The latest 12 edges form a repeating phrase. The full graph shapes the
 sustained tones and tempo. Branches introduce syncopation and cycles add

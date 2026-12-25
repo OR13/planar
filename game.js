@@ -53,7 +53,39 @@ $('#listen').onclick=$('#sound').onclick=toggleSound;
 $('#key').onchange=e=>sound?.tune(e.target.value);
 $('#volume').oninput=mix;
 document.addEventListener('visibilitychange',mix);
-let initialScale, world, visible=[], frameKey, radius, routes, steps, trail=[];
+let initialScale, world, visible=[], frameKey, radius, steps;
+const particles=particleFlow($('#particles'),home);
+const captured=new Map(), historyOfMoves=[];
+let balance=0,rate=0,lastCredit=performance.now();
+function credit() {
+  const now=performance.now();
+  balance+=(now-lastCredit)*rate/1000;
+  lastCredit=now;
+  $('#amount').textContent=Math.floor(balance).toLocaleString();
+}
+setInterval(credit,250);
+function inventory() {
+  credit();
+  const items=collection(captured);
+  rate=items.reduce((n,g)=>n+g.rate,0);
+  $('#rate').textContent='+'+rate.toFixed(2)+' / s';
+  $('#summary').textContent=items.length+' collection'+(items.length===1?'':'s');
+  $('#empty').hidden=!!items.length;
+  $('#resources').innerHTML=items.map(g=>{
+    const pts=Array.from({length:g.sides},(_,i)=>{
+      const a=2*Math.PI*i/g.sides-Math.PI/2;
+      return [16+14*Math.cos(a),16+14*Math.sin(a)].join(',');
+    }).join(' ');
+    return `<div class="item"><svg width="30" height="30" viewBox="0 0 32 32"><polygon points="${pts}" fill="hsl(${g.hue} 85% 60%)"/></svg>
+      <div>${g.hue}° · ${g.sides} sides<small>${g.count} × ${g.modifier.toFixed(2)}</small></div>
+      <b>+${g.rate.toFixed(2)}/s</b></div>`;
+  }).join('');
+}
+function toggleInventory() {
+  const open=$('#play').classList.toggle('open');
+  $('#inventory').setAttribute('aria-expanded',String(open));
+}
+$('#inventory').onclick=$('#hide').onclick=toggleInventory;
 const minScale=()=>initialScale/4;
 
 // Adapt lattice spacing to fit the exact requested count inside a cell.
@@ -79,19 +111,20 @@ function glyphs(c) {
   const cos=Math.cos(rotation), sin=Math.sin(rotation);
   const extent=Math.max(...c.poly.map(([x,y])=>Math.hypot(x-c.x,y-c.y)));
   let step=Math.sqrt(area/c.count), slots=[], r;
-  // On a peak use a closed contour. On its shoulders curve the row
-  // toward the peak, keeping the center clear for the graph.
+  // Short contour rows follow the local tangent of the ridge.
   if(!c.rich) {
-    const summit=c.id===c.center;
-    const direction=summit?rotation:Math.atan2(c.y-c.peakY,c.x-c.peakX);
-    const d=Math.hypot(c.x-c.peakX,c.y-c.peakY);
-    for(r=5.5+4*c.fade;r>=4;r*=.9) {
-      const ring=summit?Math.max(r+7,1.18*r/Math.sin(Math.PI/c.count)):d-r-7;
-      const delta=summit?2*Math.PI/c.count:2*Math.asin(Math.min(1,1.2*r/ring));
-      slots=Array.from({length:c.count},(_,i)=>{
-        const a=direction+(i-(c.count-1)/2)*delta;
-        return {x:c.peakX+ring*Math.cos(a),y:c.peakY+ring*Math.sin(a),order:i};
-      });
+    const u=Math.cos(c.tangent),v=Math.sin(c.tangent);
+    const rows=c.count>5?2:1;
+    for(r=5+4*c.fade;r>=3.2;r*=.9) {
+      slots=[];
+      for(let row=0;row<rows;row++) {
+        const n=row?Math.floor(c.count/2):Math.ceil(c.count/rows);
+        for(let k=0;k<n;k++) {
+          const a=(k-(n-1)/2)*2.4*r;
+          const b=(row-(rows-1)/2)*2.4*r-c.across*(7+a*a/180);
+          slots.push({x:c.x+a*u-b*v,y:c.y+a*v+b*u,order:k});
+        }
+      }
       if(slots.every(({x,y})=>bounds.every(([a,b,u,v])=>u*(y-b)-v*(x-a)>r+1))) break;
       slots=[];
     }
@@ -125,14 +158,17 @@ function glyphs(c) {
 
 function cluster(c) {
   const poly=c.poly.map(p=>p.join(',')).join(' ');
+  const clip='ridge'+c.i+'_'+c.j;
+  const contours=c.count?`<clipPath id="${clip}"><polygon points="${poly}"/></clipPath>
+    <path class="contours" clip-path="url(#${clip})" d="${c.contours??=world.contours(c)}"/>`:'';
   const marker=c.bridge?`<path class="pass" d="M${c.x} ${c.y-6}l6 6 -6 6 -6 -6Z"/>`:'';
   return `<g data-id="${c.id}" role="button" class="${c.bridge?'bridge':''}" style="--h:${c.hue};--fade:${c.fade};--height:${c.height||0}" aria-label="Cell ${c.id}, ${describe(c)}">
-    <polygon class="zone" points="${poly}"/>
+    <polygon class="zone" points="${poly}"/>${contours}
     <path class="glyphs" pointer-events="none" d="${glyphs(c)}"/>${marker}</g>`;
 }
 
 function describe(c) {
-  if(c.bridge) return 'Transit diamond · passage only';
+  if(c.bridge) return owned.has(c.id)?'Network point':'Transit diamond';
   return c.home?'Origin':`Elevation ${Math.round(c.height*100)} · ${c.count} × ${c.sides} sides · ${c.tier} · ${(100*c.chance).toPrecision(2)}%`;
 }
 // Keep the graph separate from the terrain cache. Only chunks that
@@ -160,8 +196,7 @@ function stream(force=false) {
     el.setAttribute('height',bottom-top);
   }
   const retained=Object.create(null);
-  const graph=new Set([...owned,...trail]);
-  for(const [,,via] of links) for(const id of via) graph.add(id);
+  const graph=owned;
   for(const id of graph) retained[id]=cells[id];
   const chunks=new Set();
   function include(x,y) {
@@ -201,21 +236,12 @@ function stream(force=false) {
 }
 const elements=new Map();
 let alpha;
-function pathOf([a,b,via=[]]) { return [a,...via,b]; }
-function edgePath(edge) {
-  const point=id=>cells[id].x+','+cells[id].y;
-  return `<polyline fill="none" stroke-linejoin="round" points="${pathOf(edge).map(point).join(' ')}"/>`;
-}
-function pending() {
-  return [selected,trail.at(-1),trail.slice(0,-1)];
+function edgePath([a,b]) {
+  return `<line x1="${cells[a].x}" y1="${cells[a].y}" x2="${cells[b].x}" y2="${cells[b].y}"/>`;
 }
 function visibility() {
   const distances=new Float32Array(fog.width*fog.height).fill(radius**2);
-  const segments=[];
-  for(const edge of (trail.length?[...links,pending()]:links)) {
-    const ids=pathOf(edge);
-    for(let i=1;i<ids.length;i++) segments.push([ids[i-1],ids[i]]);
-  }
+  const segments=links.length?links:[[home,home]];
   if(!segments.length) segments.push([home,home]);
   for(const [a,b] of segments) {
     const p=cells[a], q=cells[b];
@@ -250,79 +276,79 @@ function load(name) {
   url.searchParams.set('seed',seed);
   history.replaceState(null,'',url);
   links=[];
-  trail=[];
+  captured.clear();
+  historyOfMoves.length=0;
+  balance=rate=0;
+  inventory();
   elements.clear();
   $('#terrain').replaceChildren();
   cells=Object.fromEntries(world.chunk(0,0).map(c=>[c.id,c]));
   owned=new Set([home]);
+  particles.update(cells,links,[]);
   frameKey=null;
   updateScore();
   selected=home;
-  radius=820;
-  scale=initialScale=Math.min(1.15,Math.max(.55,map.clientWidth/1440));
+  radius=1180;
+  scale=initialScale=Math.min(1.15,Math.max(.46,map.clientWidth/1650));
   center();
 }
-function available(id) {
-  return routes.has(id);
+function targets(from) {
+  const set=new Set(cells[from].neighbors.filter(id=>cells[id] && !cells[id].count));
+  for(const [a,b] of links) {
+    if(a===from) set.delete(b);
+    if(b===from) set.delete(a);
+  }
+  return set;
 }
 function render() {
   owned=new Set([home,...links.map(edge=>edge[1])]);
+  particles.update(cells,links,historyOfMoves.map(m=>m.cycle));
+  updateScore();
   stream(true);
 }
 function draw() {
-  ({routes,steps}=routesFrom(cells,selected,links,trail));
-  const local=links.filter(edge=>pathOf(edge).some(id=>elements.has(id)));
-  if(trail.length) local.push(pending());
+  steps=targets(selected);
+  const local=links.filter(([a,b])=>elements.has(a)||elements.has(b));
   $('#network').innerHTML=local.map(edgePath).join('')+'<g id="preview"></g>';
   $('#nodes').innerHTML=visible.map(c=>{
-    const current=c.id===selected, target=available(c.id), mine=owned.has(c.id);
+    const current=c.id===selected, mine=owned.has(c.id), next=steps.has(c.id);
     const el=elements.get(c.id);
-    const actionable=mine||target||steps.has(c.id);
-    el.classList.toggle('passable',steps.has(c.id));
-    el.classList.toggle('tip',c.id===trail.at(-1));
-    el.classList.toggle('claimed',mine);
-    el.classList.toggle('target',actionable);
-    el.setAttribute('tabindex',actionable?'0':'-1');
-    el.setAttribute('aria-disabled',String(!actionable));
-    el.setAttribute('aria-pressed',String(mine));
-    if(!mine&&!target) return '';
-    const radius=current?8:target?10:4;
-    const fill=target?'url(#candidate)':'white';
-    return `<circle cx="${c.x}" cy="${c.y}" r="${radius}" fill="${fill}" stroke="white" stroke-width="${target?1.6:1}"/>`;
+    el.classList.toggle('passable',next);
+    el.classList.toggle('claimed',captured.has(c.id));
+    el.classList.toggle('target',mine||next);
+    el.setAttribute('tabindex',mine||next?'0':'-1');
+    el.setAttribute('aria-disabled',String(!mine&&!next));
+    el.setAttribute('aria-pressed',String(mine||captured.has(c.id)));
+    if(!mine) return '';
+    return `<circle cx="${c.x}" cy="${c.y}" r="${current?7:3.8}" fill="white" stroke="${next?'#fff':'none'}" stroke-width="3"/>`;
   }).join('');
-  $('#undo').disabled=!links.length&&!trail.length;
-  $('#cancel').hidden=!trail.length;
-  $('#score').textContent=`${owned.size} cell${owned.size===1?'':'s'} · ${links.length} edge${links.length===1?'':'s'}`;
-  $('#hint').textContent=trail.length?
-    (steps.size||routes.size?'Continue through diamonds or finish on a ring.':'Undo to leave this dead end.'):
-    (routes.size?'Choose a white ring or bright diamond.':steps.size?'Select a bright diamond to start a path.':'Select a white point to branch.');
-  $('#info').textContent=trail.length?`${trail.length} transit step${trail.length===1?'':'s'}`:describe(cells[selected]);
+  $('#undo').disabled=!links.length;
+  $('#score').textContent=`${links.length} edge${links.length===1?'':'s'} · ${captured.size} enclosed`;
+  $('#hint').textContent=links.length?'Close a loop around a color.':'Drag from the white point through diamonds.';
+  $('#info').textContent=describe(cells[selected]);
 }
-function cancelTrail() {
-  trail=[];
-  render();
-  center();
-}
-function choose(id) {
-  if(steps.has(id)) {
-    trail.push(id);
-  } else if(available(id)) {
-    links.push([selected,id,routes.get(id)]);
-    trail=[];
-    selected=id;
-    updateScore();
-  } else if(owned.has(id)) {
-    trail=[];
-    selected=id;
-  } else {
-    $('#hint').textContent='Choose a white ring or a bright diamond.';
+function choose(id,building=false) {
+  if(!cells[id] || cells[id].count) {
+    $('#hint').textContent='Surround colored cells to capture them.';
     return;
   }
-  render();
+  if(steps.has(id)) {
+    const cycle=owned.has(id)?closeCycle(links,selected,id):[];
+    const found=cycle.length?harvest(world,cycle.map(v=>cells[v]),captured):[];
+    historyOfMoves.push({cycle,found});
+    links.push([selected,id]);
+    selected=id;
+    for(const c of found) captured.set(c.id,c);
+    if(found.length) inventory();
+    render();
+    if(found.length) $('#hint').textContent=`Captured ${found.length} colored cells.`;
+  } else if(owned.has(id) && !building) {
+    selected=id;
+    draw();
+  } else return;
   const {x,y}=cells[id];
-  if(Math.abs(x-cx)*scale>map.clientWidth/2-90 || Math.abs(y-cy)*scale>map.clientHeight/2-90) center();
+  if(!building && (Math.abs(x-cx)*scale>map.clientWidth/2-80 || Math.abs(y-cy)*scale>map.clientHeight/2-80)) center();
 }
-
 function view() {
   const w=map.clientWidth/scale,h=map.clientHeight/scale;
   stream();
@@ -331,11 +357,11 @@ function view() {
   $('#level').textContent=Math.round(100*scale/initialScale)+'%';
   map.setAttribute('viewBox',`${cx-w/2} ${cy-h/2} ${w} ${h}`);
 }
-function center() {const p=cells[trail.at(-1)??selected];cx=p.x;cy=p.y;view();}
+function center() {const p=cells[selected];cx=p.x;cy=p.y;view();}
 function zoom(factor,x=0,y=0) {
   const old=scale;
   scale=Math.max(minScale(),Math.min(3,scale*factor));
-  radius=Math.max(radius,820+235*Math.floor(Math.log2(initialScale/scale)*2+.00001));
+  radius=Math.max(radius,1180+300*Math.floor(Math.log2(initialScale/scale)*2+.00001));
   cx+=x*(1/old-1/scale); cy+=y*(1/old-1/scale);
   view();
 }
@@ -345,31 +371,57 @@ map.onwheel=e=>{
   zoom(Math.exp(-e.deltaY*.002),e.clientX-box.left-box.width/2,e.clientY-box.top-box.height/2);
 };
 function preview(id) {
-  const via=routes.get(id);
-  $('#preview').innerHTML=via||steps.has(id)?
-    edgePath([trail.at(-1)??selected,id,via?.slice(trail.length)??[]]):'';
+  $('#preview').innerHTML=steps.has(id)?edgePath([selected,id]):'';
 }
-map.onpointerover=e=>{if(!drag) preview(e.target.closest('[data-id]')?.dataset.id);};
+function worldPoint(e) {
+  return new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM().inverse());
+}
+// Sample fast drags between events, snapping only to a valid neighbor.
+function trace(p) {
+  const dx=p.x-drag.last.x,dy=p.y-drag.last.y;
+  const samples=Math.max(1,Math.ceil(Math.hypot(dx,dy)/14));
+  for(let i=1;i<=samples;i++) {
+    const x=drag.last.x+dx*i/samples, y=drag.last.y+dy*i/samples;
+    let best=null, dist=Math.min(34,Math.hypot(cells[selected].x-x,cells[selected].y-y)*.85);
+    for(const id of steps) {
+      const d=Math.hypot(cells[id].x-x,cells[id].y-y);
+      if(d<dist) {best=id;dist=d;}
+    }
+    if(best) choose(best,true);
+  }
+  drag.last=p;
+}
 map.onpointerdown=e=>{
-  preview();
   if(!e.isPrimary||e.button!==0) return;
-  drag={x:e.clientX,y:e.clientY,cx,cy,id:e.target.closest('[data-id]')?.dataset.id};
+  preview();
+  const id=e.target.closest('[data-id]')?.dataset.id;
+  drag={x:e.clientX,y:e.clientY,cx,cy,id,last:worldPoint(e),build:owned.has(id)||steps.has(id)};
   map.setPointerCapture(e.pointerId);
 };
 map.onpointermove=e=>{
   if(!e.isPrimary) return;
   if(!drag) {
     const id=e.target.closest('[data-id]')?.dataset.id;
-    $('#info').textContent=describe(cells[id??trail.at(-1)??selected]);
+    preview(id);
+    $('#info').textContent=describe(cells[id??selected]);
     return;
   }
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-  if(Math.hypot(dx,dy)>5) drag.moved=true;
-  if(drag.moved) {cx=drag.cx-dx/scale;cy=drag.cy-dy/scale;view();}
+  if(!drag.moved && Math.hypot(dx,dy)>5) {
+    drag.moved=true;
+    if(drag.build) {
+      if(owned.has(drag.id)) {selected=drag.id;draw();}
+      else choose(drag.id,true);
+    }
+  }
+  if(!drag.moved) return;
+  if(drag.build) trace(worldPoint(e));
+  else {cx=drag.cx-dx/scale;cy=drag.cy-dy/scale;view();}
 };
 map.onpointerup=e=>{
   if(!e.isPrimary||!drag) return;
-  if(!drag.moved && drag.id!=null) choose(drag.id);
+  if(drag.moved && drag.build) trace(worldPoint(e));
+  else if(!drag.moved && drag.id!=null) choose(drag.id);
   drag=null;
 };
 map.onlostpointercapture=()=>{drag=null;};
@@ -393,15 +445,13 @@ $('#zoomIn').onclick=()=>zoom(1.3);
 $('#center').onclick=center;
 $('#zoomOut').onclick=()=>zoom(1/1.3);
 $('#undo').onclick=()=>{
-  if(trail.length) trail.pop();
-  else {selected=links.pop()[0];updateScore();}
+  selected=links.pop()[0];
+  const {found}=historyOfMoves.pop();
+  for(const c of found) captured.delete(c.id);
+  if(found.length) inventory();
   render();
   center();
 };
-$('#cancel').onclick=cancelTrail;
-document.addEventListener('keydown',e=>{
-  if(e.key==='Escape' && trail.length && !menu.open) cancelTrail();
-});
 $('#reset').onclick=()=>load(seed);
 $('#shuffle').onclick=()=>load(crypto.getRandomValues(new Uint32Array(1))[0].toString(36));
 $('#help').onclick=()=>{menu.showModal();mix();};

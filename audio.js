@@ -7,10 +7,13 @@ function scoreGraph(cells, edges) {
   const notes = edges.map(([a,b]) => {
     for (const id of [a,b]) degree.set(id,(degree.get(id)||0)+1);
     const c = cells[b];
+    const direction=Math.atan2(c.y-cells[a].y,c.x-cells[a].x);
+    const interval=Math.floor((direction+Math.PI)*7/(2*Math.PI))%7;
+    const size=Math.hypot(c.x-cells[a].x,c.y-cells[a].y);
     return {
-      pitch: c.home ? 7 : Math.floor(c.hue*7/360) + (c.sides>6 ? 14 : 7),
+      pitch: c.home?7:interval+(size>110?14:7),
       pan: Math.tanh((c.x-750)/1000),
-      length: .45+c.sides*.09
+      length: .5+Math.min(1,size/160)
     };
   });
   const cycles = edges.length ? edges.length-degree.size+1 : 0;
