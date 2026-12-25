@@ -80,12 +80,14 @@ let capacity, built, pathRate, lastCredit, draftCost=0;
 const pathLength=edges=>networkLength(cells,edges)/100;
 function showPath() {
   const remaining=Math.max(0,capacity-built);
-  const meter=$('#path');
-  meter.classList.toggle('short',draftCost>remaining+1e-8);
-  const cost=draftCost?' − '+draftCost.toFixed(2):'';
-  const income=pathRate?'  +'+(+pathRate.toPrecision(3))+'/s':'';
-  const label='White path  '+remaining.toFixed(2)+(cost||income);
-  if(meter.textContent!==label) meter.textContent=label;
+  const balance=$('#pathBalance'), cost=$('#draftCost');
+  const label=remaining.toFixed(2);
+  if(balance.textContent!==label) balance.textContent=label;
+  const short=draftCost>remaining+1e-8;
+  balance.classList.toggle('short',short);
+  cost.classList.toggle('short',short);
+  const preview=draftCost?'Cost  '+draftCost.toFixed(2)+' path':'';
+  if(cost.textContent!==preview) cost.textContent=preview;
 }
 function credit() {
   const now=performance.now();
@@ -112,6 +114,7 @@ function inventory(bins) {
   whiteRate=products.reduce((sum,g)=>sum+g.loops,0);
   $('#whiteRate').textContent='+'+whiteRate+'/s';
   pathRate=products.reduce((sum,g)=>sum+g.pathRate,0);
+  $('#pathRate').textContent='+'+(+pathRate.toPrecision(3))+'/s';
   showPath();
   $('#empty').hidden=!!products.length;
   $('#resources').innerHTML=products.map((item,index)=>{

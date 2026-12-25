@@ -27,7 +27,7 @@
 <g mask="url(#fog)"><g id="terrain"></g><g id="network"></g><g id="nodes"></g></g>
 </svg>
 <canvas id="particles" aria-hidden="true"></canvas>
-<div id="path"></div>
+<div id="draftCost"></div>
 <output id="hint" role="status"></output>
 <div id="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="center" aria-label="Center on selection">◎</button><button id="zoomOut" aria-label="Zoom out">−</button><output id="level"></output></div>
 </main>
@@ -37,6 +37,10 @@
 <section class="item white">
 <div><strong>White particles</strong><small id="whiteRate">+0/s</small></div>
 <div class="bank"><span id="white">0</span><button id="convert" disabled>10 particles → 1 path</button></div>
+</section>
+<section class="item" id="path">
+<div><strong>Resource 00</strong><small id="pathRate">+0/s</small></div>
+<div class="bank"><span id="pathBalance"></span><small>White path</small></div>
 </section>
 <div id="resources"></div>
 <p id="empty">Surround colored cells to make more white path. Rarer colors and shapes give you more path per unit.</p>
