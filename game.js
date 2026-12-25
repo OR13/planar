@@ -64,7 +64,7 @@ function showWhite() {
   if($('#white').textContent!==label) $('#white').textContent=label;
   const button=$('#convert');
   button.disabled=!units;
-  const note=units?'Convert '+units*particlesPerPath+' units of Resource 0 to '+units+' path':'10 units of Resource 0 convert to 1 path';
+  const note=units?'Convert '+units*particlesPerPath+' units of Common to '+units+' path':'10 units of Common convert to 1 path';
   if(button.title!==note) {
     button.title=note;
     button.setAttribute('aria-label',note);

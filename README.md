@@ -83,7 +83,7 @@ Enclosed colors stay illuminated and brighten slightly until the loop opens.
 
 Each productive loop earns one white particle per second in addition to its
 normal output. This includes each loop sharing a recipe. Select the conversion rate beside
-Resource 0 to exchange every complete group of ten for one extra path each.
+Common to exchange every complete group of ten for one extra path each.
 Unspent particles stay in reserve until restart. Earnings use elapsed time
 and are independent of the frame rate, zoom level and motion preferences.
 
