@@ -124,7 +124,7 @@ function failEdge() {
     captured.delete(id);
   }
   damage=0;
-  upkeep=0; // Settle the old budget only once at the failure boundary.
+  whiteRate=upkeep=pathRate=0; // The old graph was settled by tick().
   replaceEdges(remaining,home);
   edits.at(-1).lost=lost;
   notify(lost.length?'Loop opened. Production lost.':'An edge failed.');
