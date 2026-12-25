@@ -20,3 +20,6 @@ edges.push([a,cells[a].neighbors.find(id=>id!==ORIGIN && id!==b)]);
 assert.equal(score().branches,1);
 assert.equal(score().cycles,0);
 console.log('Graph score tests passed');
+const detached=[[ORIGIN,a],[a,b],[b,ORIGIN],['0,0','1,0']];
+assert.equal(scoreGraph(cells,detached).cycles,1);
+assert.equal(scoreGraph(cells,detached.slice(1)).cycles,0);

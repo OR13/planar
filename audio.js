@@ -16,7 +16,19 @@ function scoreGraph(cells, edges) {
       length: .5+Math.min(1,size/160)
     };
   });
-  const cycles = edges.length ? edges.length-degree.size+1 : 0;
+  // Deleting a point can split a tree. Count independent loops in
+  // every remaining component, even when it is detached from the origin.
+  const parent=new Map();
+  function root(id) {
+    while(parent.has(id)) id=parent.get(id);
+    return id;
+  }
+  let cycles=0;
+  for(const [a,b] of edges) {
+    const u=root(a),v=root(b);
+    if(u===v) cycles++;
+    else parent.set(v,u);
+  }
   const branches = [...degree.values()].filter(n=>n>2).length;
   return {notes, cycles, branches,
     step: .72 - .36*(1-Math.exp(-edges.length/12))};

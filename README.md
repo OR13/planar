@@ -7,6 +7,10 @@ A dashed line previews the next connection. The temporary path disappears
 on release, leaving moving particles. Click or use Tab and Enter for single steps.
 Drag away from the graph to pan. Scroll to zoom. Use Menu → Undo last move or press ⌘Z / Ctrl+Z.
 
+Right-click a graph point to remove it and its incident edges. The origin
+and all points on loops are protected. Other branches remain in place,
+even if disconnected. Undo restores the point and its connections.
+
 ## Capture and production
 
 Graph edges can only connect transit points and the origin. Close a loop to

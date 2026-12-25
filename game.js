@@ -55,7 +55,7 @@ $('#volume').oninput=mix;
 document.addEventListener('visibilitychange',mix);
 let initialScale, world, visible=[], frameKey, radius, steps;
 const particles=particleFlow($('#particles'),home);
-const captured=new Map(), historyOfMoves=[], pulls=[];
+const captured=new Map(), historyOfMoves=[], edits=[];
 let balance=0,rate=0,lastCredit=performance.now();
 function credit() {
   const now=performance.now();
@@ -241,8 +241,7 @@ function edgePath([a,b]) {
 }
 function visibility() {
   const distances=new Float32Array(fog.width*fog.height).fill(radius**2);
-  const segments=links.length?links:[[home,home]];
-  if(!segments.length) segments.push([home,home]);
+  const segments=[[home,home],...links];
   for(const [a,b] of segments) {
     const p=cells[a], q=cells[b];
     const dx=q.x-p.x, dy=q.y-p.y, length2=dx*dx+dy*dy||1;
@@ -286,7 +285,7 @@ function load(name) {
   links=[];
   captured.clear();
   historyOfMoves.length=0;
-  pulls.length=0;
+  edits.length=0;
   balance=rate=0;
   inventory();
   elements.clear();
@@ -330,7 +329,7 @@ function draw() {
   const p=cells[selected];
   $('#nodes').innerHTML=`<circle cx="${p.x}" cy="${p.y}" r="7" fill="white"/>`;
   preview();
-  $('#undo').disabled=!links.length;
+  $('#undo').disabled=!links.length&&!edits.length;
   $('#score').textContent=`${links.length} edge${links.length===1?'':'s'} · ${captured.size} enclosed`;
 }
 function choose(id,building=false) {
@@ -389,21 +388,44 @@ function pull(point) {
     notify(result.status==='tight'?'No shorter path found.':'Right-click inside a closed loop.');
     return;
   }
-  const before={links,selected,points:links.flat().map(id=>cells[id]),
-    history:historyOfMoves.slice(),length:result.edges.length};
-  pulls.push(before);
-  links=result.edges;
-  // Pulls are atomic. Earlier moves are restored with their original
-  // capture records when this pull is undone.
+  replaceEdges(result.edges,result.ring[0]);
+  notify('Loop tightened. Undo to restore it.');
+}
+
+// Topology edits retain captures. Store the previous graph as one undo
+// step, including points that could leave the streaming terrain cache.
+function replaceEdges(next,fallback) {
+  edits.push({links,selected,points:[...owned].map(id=>cells[id]),
+    history:historyOfMoves.slice(),length:next.length});
+  links=next;
   historyOfMoves.length=0;
   for(const cycle of faces(cells,links)) historyOfMoves.push({cycle,found:[]});
-  if(!links.flat().includes(selected)) selected=result.ring[0];
+  if(selected!==home && !links.flat().includes(selected)) selected=fallback;
   render();
-  notify('Loop tightened. Undo to restore it.');
+}
+function removePoint(id) {
+  if(id===home) return notify('The origin is fixed.');
+  // The recorded cycles cover every edge that belongs to a loop,
+  // including edges shared between faces and junctions with tails.
+  if(historyOfMoves.some(move=>move.cycle.includes(id)))
+    return notify('Points on a loop are protected.');
+  const remaining=links.filter(([a,b])=>a!==id && b!==id);
+  const survivors=new Set([home,...remaining.flat()]);
+  const neighbor=links.filter(edge=>edge.includes(id)).flat().find(n=>survivors.has(n));
+  replaceEdges(remaining,neighbor??home);
+  notify('Point removed. Undo to restore it.');
 }
 map.oncontextmenu=e=>{
   e.preventDefault();
-  if(!drag) pull(worldPoint(e));
+  if(drag) return;
+  const point=worldPoint(e);
+  let closest, distance=Math.min(34,14/scale);
+  for(const id of owned) {
+    const d=Math.hypot(point.x-cells[id].x,point.y-cells[id].y);
+    if(d<distance) {closest=id;distance=d;}
+  }
+  if(closest) removePoint(closest);
+  else pull(point);
 };
 function worldPoint(e) {
   return new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM().inverse());
@@ -486,10 +508,10 @@ $('#zoomIn').onclick=()=>zoom(1.3);
 $('#center').onclick=center;
 $('#zoomOut').onclick=()=>zoom(1/1.3);
 function undo() {
-  if(!links.length || drag) return;
+  if(drag || (!links.length && !edits.length)) return;
   if(menu.open) menu.close();
-  if(pulls.at(-1)?.length===links.length) {
-    const previous=pulls.pop();
+  if(edits.at(-1)?.length===links.length) {
+    const previous=edits.pop();
     links=previous.links;
     selected=previous.selected;
     for(const p of previous.points) cells[p.id]=p;
