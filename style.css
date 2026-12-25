@@ -1,7 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap');
 * {box-sizing:border-box}
 :root {--ink:#090b0c;--line:#e3e7e8;--paper:white;--mono:'Geist Mono',monospace}
-body {margin:0;height:100dvh;display:grid;grid-template-rows:auto 1fr;color:var(--ink);background:var(--paper);font:14px Geist,Arial,sans-serif}
+body {margin:0;height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;color:var(--ink);background:var(--paper);font:14px Geist,Arial,sans-serif}
 header,nav,form,h1,button {display:flex;align-items:center}
 header {padding:14px 24px;gap:30px;flex-wrap:wrap;justify-content:space-between}
 header {border-bottom:1px solid var(--line)}
@@ -106,23 +106,48 @@ kbd {font:11px var(--mono)}
 }
 
 
-#health {--tone:#81dfb1;position:absolute;top:18px;left:18px;width:238px;max-width:calc(100% - 36px);padding:15px 16px;background:#0b0e11f2;color:white;border:1px solid #282d31;box-sizing:border-box}
-#health[data-state="warning"] {--tone:#ffc369}
-#health[data-state="danger"] {--tone:#ff746a}
+#health {--tone:#09714b;display:flex;align-items:center;gap:18px;flex:1;min-width:0;white-space:nowrap}
+#health[data-state="warning"] {--tone:#965500}
+#health[data-state="danger"] {--tone:#bd2525}
+.vitals {flex:none;width:184px}
 .status {display:flex;justify-content:space-between;align-items:center;color:var(--tone)}
-.status strong {font-size:15px;letter-spacing:-.3px}
-.status strong::before {content:"";display:inline-block;border-radius:50%;background:currentColor;width:7px;height:7px;margin:0 8px 2px 0}
+.status strong {font-size:14px;letter-spacing:-.3px}
+.status strong::before {content:"";display:inline-block;border-radius:50%;background:currentColor;width:7px;height:7px;margin:0 6px 2px 0}
 #time {font:11px var(--mono)}
-.track {height:3px;margin:11px 0 0;background:#30353a}
+.track {height:3px;margin-top:6px;background:#e7ebed}
 #gauge {height:100%;background:var(--tone);transform-origin:left}
-#needs {max-height:28vh;overflow:auto}
-#needs button {display:flex;gap:4px;align-items:center;justify-content:space-between;width:100%;height:38px;padding:0;background:transparent;color:white;font:500 12px Geist,Arial,sans-serif;border-bottom:1px solid #252b30}
-#needs button:hover {background:#20262b}
-#needs button span {display:flex;align-items:center;gap:5px}
-#needs button small,#advice {color:#acb4bd;font-size:11px}
+#needs {display:flex;overflow-x:auto;scrollbar-width:thin;min-width:0;gap:6px}
+#needs:empty,#needs:not(:empty)+#advice {display:none}
+#needs button {gap:6px;flex:none;padding:0 9px;font-size:12px;border:1px solid var(--line)}
+#needs button span {display:flex;align-items:center;gap:4px}
+#needs button small,#advice {color:#505b62;font-size:12px}
+#needs button:hover small {color:inherit}
+#needs svg {width:15px;height:15px}
 #needs i {width:12px;height:12px;border-radius:50%;display:block}
-#needs b {color:#aeb4b9}
-#advice {margin-top:10px;line-height:1.4}
+#needs b {font-weight:400}
+#advice {overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1050px) {
+ header {gap:12px;padding:10px 14px}
+ #health {gap:12px}
+ #needs button {padding:0 6px}
+ #needs b {display:none}
+}
+@media(max-width:900px) {
+ #health {order:3;flex:0 0 100%;height:34px}
+ header {row-gap:4px}
+}
+@media(max-width:540px) {
+ header {padding:5px 8px;gap:4px}
+ .vitals {width:114px}
+ .status {font-size:11px;line-height:1.1}
+ .status strong {font-size:12px}
+ #time {font-size:10px}
+ #health:not([data-state="healthy"]) .status {display:grid;gap:2px}
+ .track {margin-top:3px}
+ #needs button {height:30px;font-size:11px}
+ #needs button span:first-child {font-size:0;gap:0}
+ #needs button small {font-size:10px}
+}
 .match .zone {stroke:#fff9;stroke-width:1;vector-effect:non-scaling-stroke}
 .located .zone {stroke:white;stroke-width:3;vector-effect:non-scaling-stroke}
 .match .glyphs {fill:hsl(var(--h) 96% 66%)}
@@ -134,7 +159,14 @@ kbd {font:11px var(--mono)}
 #draftCost.short {color:#ffc369}
 #hint {top:auto;bottom:56px}
 @media(max-width:600px) {
- #health {top:10px;left:10px;padding:11px 12px;width:232px}
- #needs button {height:34px}
  #hint {max-width:66%}
 }
+
+.site {pointer-events:none;fill:#646d76}
+.deposit .site,.step .site {fill:#030507;stroke:white;stroke-width:1.2;vector-effect:non-scaling-stroke}
+.deposit .site {stroke:hsl(var(--h) 95% 76%)}
+.step .site {fill:url(#candidate);stroke:white}
+.owned .site {display:none}
+#terrain .hovered .zone {stroke:white;stroke-width:1.5;vector-effect:non-scaling-stroke}
+#preview line {vector-effect:non-scaling-stroke}
+#preview.loop {stroke:#ff746a}

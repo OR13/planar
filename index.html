@@ -9,6 +9,12 @@
 <body>
 <header>
 <h1><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 24 15 4 28 24Z M4 24 17 17 15 4 M17 17 28 24" stroke="currentColor" stroke-width="1.7" fill="none"/><circle cx="4" cy="24" r="3.5"/><circle cx="15" cy="4" r="3.5"/><circle cx="28" cy="24" r="3.5"/><circle cx="17" cy="17" r="3"/></svg>Planar</h1>
+<section id="health" data-state="healthy" aria-label="Graph health">
+<div class="vitals"><div class="status"><strong id="condition">Healthy</strong><span id="time">100%</span></div>
+<div class="track"><div id="gauge"></div></div>
+</div><div id="needs" aria-label="Missing colors and shapes"></div>
+<div id="advice"></div>
+</section>
 <nav><button id="reset">Restart</button><button id="newSeed">New seed</button><button id="help">Menu</button></nav>
 </header>
 <div id="play"><main>
@@ -24,14 +30,8 @@
   <image id="lights" x="-1000" y="-1000" width="3500" height="3100"/>
 </mask>
 </defs>
-<g mask="url(#fog)"><g id="terrain"></g><g id="network"><path id="edges"/><path id="detached"/><path id="weak"/><g id="nodes"/><g id="preview"/><circle id="selection" r="7"/></g></g>
+<g mask="url(#fog)"><g id="terrain"></g><g id="network"><path id="edges"/><path id="detached"/><path id="weak"/><g id="nodes"/><circle id="selection" r="7"/></g></g><g id="preview"/>
 </svg>
-<section id="health" data-state="healthy" aria-label="Graph health">
-<div class="status"><strong id="condition">Healthy</strong><span id="time">100%</span></div>
-<div class="track"><div id="gauge"></div></div>
-<div id="needs"></div>
-<div id="advice"></div>
-</section>
 <div id="draftCost"></div>
 <output id="hint" role="status"></output>
 <div id="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="center" aria-label="Center on selection">◎</button><button id="zoomOut" aria-label="Zoom out">−</button><output id="level"></output></div>
@@ -52,7 +52,7 @@
 <p id="audioStatus" role="status">Brown noise plays here. On the map, each new edge adds a note. Branches add rhythm and loops add echoes.</p>
 <button id="resume">Return to map →</button>
 <h3>Keep the tree balanced</h3>
-<p>Click colored cells to connect them, or drag from a white node. Shapes ask for colors and colors ask for shapes. Select a need to locate a match, then connect the marked cell. Any matching cell counts.</p>
+<p>Hover over a colored cell or a white ring to preview its route. Click to connect, or drag from a white node. Shapes ask for colors and colors ask for shapes. Select a need to locate a match, then connect the marked cell. Any matching cell counts.</p>
 <p>Double-click or double-tap the map to reconnect branches, remove loops and seek nearby matches. Press B with the map focused for the same action. Undo restores the previous layout.</p>
 <p>Meet every need to recover health. Unmet needs and disconnected branches drain it. Longer trees drain faster. At zero, dashed edges break.</p>
 <p>Loops break in three seconds. Right-click a dashed loop edge to cut it, a node to prune it, or open ground to shorten the tree. The menu pauses play.</p>

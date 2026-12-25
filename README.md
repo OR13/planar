@@ -2,7 +2,10 @@
 
 [Play Planar](https://or13.github.io/planar/)
 
-Build a connected tree from the white origin. Click a colored cell to route
+Build a connected tree from the white origin. Hover over a node to see its
+possible connections. White rings mark adjacent steps, colored rings mark
+deposits and dim dots show transit cells. Hover over a ring to preview
+the route. Click a colored cell to route
 to it, or drag from a node to draw a branch. Drag open ground to pan.
 
 ## Balance

@@ -243,7 +243,7 @@ function cluster(c) {
   return `<g data-id="${c.id}" role="button" class="${c.bridge?'bridge':''}" style="--h:${c.hue};--fade:${c.fade};--height:${c.height||0}" aria-label="Cell ${c.id}, ${describe(c)}">
     <title>${describe(c)}</title>
     <polygon class="zone" points="${poly}"/>${contours}
-    <path class="glyphs" pointer-events="none" d="${glyphs(c)}"/></g>`;
+    <path class="glyphs" pointer-events="none" d="${glyphs(c)}"/><circle class="site" cx="${c.x}" cy="${c.y}" r="3"/></g>`;
 }
 
 function describe(c) {
@@ -301,7 +301,7 @@ function stream(force=false) {
   visibility();
   visible=Object.values(cells).filter(c=>{
     const x=Math.floor((c.x-left)/20), y=Math.floor((c.y-top)/20);
-    return x>=0 && x<fog.width && y>=0 && y<fog.height && alpha[(x+y*fog.width)*4+3]>0;
+    return x>=0 && x<fog.width && y>=0 && y<fog.height && alpha[(x+y*fog.width)*4+3]>=180;
   });
   // Reuse SVG elements so panning does not interrupt keyboard focus.
   const current=new Set(visible.map(c=>c.id));
@@ -322,16 +322,17 @@ function edgePath([a,b]) {
   return `<line x1="${cells[a].x}" y1="${cells[a].y}" x2="${cells[b].x}" y2="${cells[b].y}"/>`;
 }
 function visibility() {
-  const distances=new Float32Array(fog.width*fog.height).fill(radius**2);
+  const extent=radius+160;
+  const distances=new Float32Array(fog.width*fog.height).fill(extent**2);
   const segments=[[home,home],...links];
   if(focusCell) segments.push([focusCell.id,focusCell.id]);
   for(const [a,b] of segments) {
     const p=cells[a], q=cells[b];
     const dx=q.x-p.x, dy=q.y-p.y, length2=dx*dx+dy*dy||1;
-    const left=Math.max(0,Math.floor((Math.min(p.x,q.x)-radius-leftEdge)/20));
-    const right=Math.min(fog.width,Math.ceil((Math.max(p.x,q.x)+radius-leftEdge)/20));
-    const top=Math.max(0,Math.floor((Math.min(p.y,q.y)-radius-topEdge)/20));
-    const bottom=Math.min(fog.height,Math.ceil((Math.max(p.y,q.y)+radius-topEdge)/20));
+    const left=Math.max(0,Math.floor((Math.min(p.x,q.x)-extent-leftEdge)/20));
+    const right=Math.min(fog.width,Math.ceil((Math.max(p.x,q.x)+extent-leftEdge)/20));
+    const top=Math.max(0,Math.floor((Math.min(p.y,q.y)-extent-topEdge)/20));
+    const bottom=Math.min(fog.height,Math.ceil((Math.max(p.y,q.y)+extent-topEdge)/20));
     for(let j=top;j<bottom;j++) for(let i=left;i<right;i++) {
       const x=i*20+leftEdge+10-p.x,y=j*20+topEdge+10-p.y;
       const t=Math.max(0,Math.min(1,(x*dx+y*dy)/length2));
@@ -342,7 +343,9 @@ function visibility() {
   const pixels=brush.createImageData(fog.width,fog.height);
   pixels.data.fill(255);
   for(let i=0;i<distances.length;i++) {
-    const t=Math.max(0,(Math.sqrt(distances[i])/radius-.26)/.74);
+    // Fade gently across explored cells, then fall off outside their centers.
+    const d=Math.sqrt(distances[i]);
+    const t=d<=radius ? .33*(d/radius)**2:.33+.67*(d-radius)/(extent-radius);
     pixels.data[4*i+3]=255*(1-t*t*(3-2*t));
   }
   brush.putImageData(pixels,0,0);
@@ -437,6 +440,10 @@ function draw() {
         el.setAttribute('aria-label','Cell '+c.id+', '+label);
       }
     }
+    el.classList.toggle('deposit',!!c.count);
+    el.classList.toggle('step',next);
+    el.classList.toggle('owned',mine);
+    el.querySelector('.site').setAttribute('r',next?8:c.count?5:2.5);
     el.classList.toggle('claimed',tree.claims.has(c.id));
     el.classList.toggle('match',!!c.count && tree.needs.some(n=>c[n.key]===n.target[n.key]));
     el.classList.toggle('located',c.id===focusCell?.id);
@@ -449,22 +456,25 @@ function draw() {
   $('#undo').disabled=!edits.length;
   $('#score').textContent=`${links.length} edge${links.length===1?'':'s'} · ${tree.claims.size} connected`;
 }
+// Click and preview share the same routing and selection rules.
+function connection(id) {
+  if(steps.has(id)) return [selected,id];
+  if(!cells[id].count||tree.reached.has(id)) return null;
+  const nearest=Math.min(...[...tree.reached].map(v=>distance(cells[v],cells[id])));
+  return shortestPath(cells,tree.reached,new Set([id]),nearest*2+300,n=>{
+    if(tree.reached.has(n)) return false;
+    ensureSite(n);return true;
+  });
+}
 function choose(id) {
   if(!cells[id]) return;
-  if(steps.has(id)) {
-    addPath([selected,id]);
-  } else if(owned.has(id)&&(tree.reached.has(id)||!cells[id].count)) {
+  const path=connection(id);
+  if(path) addPath(path);
+  else if(owned.has(id)) {
     selected=id;
     draw();
-  } else if(cells[id].count) {
-    const nearest=Math.min(...[...tree.reached].map(v=>distance(cells[v],cells[id])));
-    const route=shortestPath(cells,tree.reached,new Set([id]),nearest*2+300,n=>{
-      if(tree.reached.has(n)) return false;
-      ensureSite(n);return true;
-    });
-    if(!route) return notify('No route found.');
-    addPath(route);
-  } else return;
+  } else if(cells[id].count) return notify('No route found.');
+  else return;
   const {x,y}=cells[id];
   if(Math.abs(x-cx)*scale>map.clientWidth/2-80 || Math.abs(y-cy)*scale>map.clientHeight/2-80) center();
 }
@@ -490,7 +500,11 @@ map.onwheel=e=>{
   const box=map.getBoundingClientRect();
   zoom(Math.exp(-e.deltaY*.002),e.clientX-box.left-box.width/2,e.clientY-box.top-box.height/2);
 };
+let hovered=null;
 function preview(id) {
+  if(id && !drag && hovered===id) return;
+  elements.get(hovered)?.classList.remove('hovered');
+  hovered=id??null;
   if(drag?.build && drag.moved) {
     const path=drag.path;
     const key=path.join('/');
@@ -517,7 +531,19 @@ function preview(id) {
     const ghost=drag.closed?'':`<line x1="${tip.x}" y1="${tip.y}" x2="${drag.last.x}" y2="${drag.last.y}"/>`;
     $('#preview').innerHTML=`<path class="drawing" d="${line}"/>${ghost}`;
     marker=tip;
-  } else $('#preview').innerHTML=steps.has(id)?edgePath([selected,id]):'';
+  } else {
+    const el=elements.get(id);
+    const path=el?.classList.contains('target')?connection(id):null;
+    const group=$('#preview');
+    group.classList.toggle('loop',!!path&&owned.has(id)&&tree.reached.has(id)&&tree.reached.has(selected));
+    if(path) {
+      el.classList.add('hovered');
+      group.innerHTML=asEdges(path).map(edgePath).join('');
+    } else if(owned.has(id)) {
+      el.classList.add('hovered');
+      group.innerHTML=[...targets(id)].map(n=>edgePath([id,n])).join('');
+    } else group.replaceChildren();
+  }
   $('#selection').setAttribute('cx',marker.x);
   $('#selection').setAttribute('cy',marker.y);
 }
@@ -543,19 +569,16 @@ function balanceTree() {
   const added=edges.flat().filter(id=>!owned.has(id));
   replaceEdges(edges,home,selected,home,sequence);
   if(added.length) {
-    // Fit new routes and the selection, leaving room for the health panel.
+    // Fit new routes and the selection.
     const points=[...added,selected].map(id=>cells[id]);
     const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
     const x=Math.min(...xs),y=Math.min(...ys);
     const dx=Math.max(...xs)-x,dy=Math.max(...ys)-y;
     const w=map.clientWidth,h=map.clientHeight;
-    const top=Math.min(h*.36,$('#health').offsetHeight+20);
     if(x<cx-(w/2-40)/scale||x+dx>cx+(w/2-40)/scale||
-       y<cy-(h/2-top-35)/scale||y+dy>cy+(h/2-45)/scale) {
+       y<cy-(h/2-35)/scale||y+dy>cy+(h/2-45)/scale) {
       cx=x+dx/2;cy=y+dy/2;
-      zoom(Math.min(1,(w-90)/(dx||1)/scale,(h-top-90)/(dy||1)/scale));
-      cy-=top/2/scale;
-      view();
+      zoom(Math.min(1,(w-90)/(dx||1)/scale,(h-90)/(dy||1)/scale));
     }
   }
   notify(tree.needs.length||tree.detached?'Tree updated · needs remain':'Tree balanced');
@@ -739,7 +762,7 @@ map.onfocusout=()=>preview();
 map.onfocusin=e=>{
   if(e.target.dataset.id) {
     const c=cells[e.target.dataset.id];
-    if(e.target.matches(':focus-visible')) {preview(c.id);cx=c.x;cy=c.y;view();}
+    if(e.target.matches(':focus-visible')) {cx=c.x;cy=c.y;view();preview(c.id);}
   }
 };
 map.onkeydown=e=>{
