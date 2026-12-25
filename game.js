@@ -64,8 +64,11 @@ function showWhite() {
   if($('#white').textContent!==label) $('#white').textContent=label;
   const button=$('#convert');
   button.disabled=!units;
-  const text=units?'Convert '+units*particlesPerPath+' → '+units+' path':'10 particles → 1 path';
-  if(button.textContent!==text) button.textContent=text;
+  const note=units?'Convert '+units*particlesPerPath+' units of Resource 0 to '+units+' path':'10 units of Resource 0 convert to 1 path';
+  if(button.title!==note) {
+    button.title=note;
+    button.setAttribute('aria-label',note);
+  }
 }
 $('#convert').onclick=()=>{
   credit();
@@ -80,13 +83,9 @@ let capacity, built, pathRate, lastCredit, draftCost=0;
 const pathLength=edges=>networkLength(cells,edges)/100;
 function showPath() {
   const remaining=Math.max(0,capacity-built);
-  const balance=$('#pathBalance'), cost=$('#draftCost');
-  const label=remaining.toFixed(2);
-  if(balance.textContent!==label) balance.textContent=label;
-  const short=draftCost>remaining+1e-8;
-  balance.classList.toggle('short',short);
-  cost.classList.toggle('short',short);
-  const preview=draftCost?'Cost  '+draftCost.toFixed(2)+' path':'';
+  const cost=$('#draftCost');
+  cost.classList.toggle('short',draftCost>remaining+1e-8);
+  const preview=draftCost?'Cost  '+draftCost.toFixed(2)+' / '+remaining.toFixed(2)+' path':'';
   if(cost.textContent!==preview) cost.textContent=preview;
 }
 function credit() {
@@ -112,9 +111,7 @@ function inventory(bins) {
   const products=loopProducts(cells,links,captured,bins);
   built=pathLength(links);
   whiteRate=products.reduce((sum,g)=>sum+g.loops,0);
-  $('#whiteRate').textContent='+'+whiteRate+'/s';
   pathRate=products.reduce((sum,g)=>sum+g.pathRate,0);
-  $('#pathRate').textContent='+'+(+pathRate.toPrecision(3))+'/s';
   showPath();
   $('#empty').hidden=!!products.length;
   $('#resources').innerHTML=products.map((item,index)=>{
