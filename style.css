@@ -84,9 +84,9 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 }
 
 
-.white {--team:#f7fafb;--print:#eef2f4;--edge:#243039;--trail:#e0e9ef}
-.black {--team:#202327;--print:#b9c0c6;--edge:#8c969e;--trail:#717b84}
-.neutral {--team:#535d64;--trail:#383e45}
+.white {--team:#fff;--print:#eee;--edge:#333;--trail:#ddd}
+.black {--team:#111;--print:#bbb;--edge:#999;--trail:#777}
+.neutral {--team:#555;--trail:#444}
 #stats {white-space:pre-line;font:11px/1.8 var(--mono)}
 #map:focus:not(:focus-visible) {outline:none}
 #status,.team {display:flex;align-items:center}
@@ -119,7 +119,6 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 #network path {vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
 .web {stroke:var(--trail);stroke-width:.45;opacity:.10}
 .vein {stroke:var(--trail);stroke-width:1;opacity:.15}
-.cargo {stroke:#0a0a0a80;stroke-width:.45;opacity:.7}
 #network .rim,#network .flow {stroke-dasharray:.1 8 .1 13 .1 5 .1 19;animation:forward calc(3s / var(--speed)) linear infinite}
 #network .rim {stroke:var(--edge);stroke-width:4;opacity:.72}
 #network .flow {stroke:var(--team);stroke-width:2.7}
@@ -127,11 +126,11 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 #fronts path {pointer-events:painted}
 #fronts .vein {stroke-width:1.3;opacity:.22}
 #fronts .rim,#fronts .flow {animation-duration:calc(1.8s / var(--speed))}
-#network .black .base,#network .black .hub {fill:#101316;stroke:#869099}
-#network .black .wave {stroke:#687078}
-#network .black .core {stroke:#78818a;fill:#1b1e20}
+#network .black .base,#network .black .hub {fill:#111;stroke:#888}
+#network .black .wave {stroke:#777}
+#network .black .core {stroke:#888;fill:#181818}
 #network .clash {pointer-events:none}
-#network .pulse,#network .spark {stroke:#dce4e9;r:calc(1.9px * var(--unit));fill:#f2f6f8}
+#network .pulse,#network .spark {stroke:#ddd;r:calc(1.9px * var(--unit));fill:#fff}
 #network .pulse {animation:pulse calc(2.5s / var(--speed)) ease-out infinite;fill:none}
 #network .hub,#network .base {fill:#000;stroke-width:1.5;r:calc(5px * var(--unit))}
 #network .neutral .hub {opacity:.5;stroke-width:1;r:calc(3px * var(--unit))}
@@ -183,7 +182,7 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 #network .white .mist {opacity:.88}
 #network .black .mist {opacity:.73}
 #network .black .rim {opacity:.92}
-#network .black .flow {stroke:#0c0e10;stroke-width:2.5}
+#network .black .flow {stroke:#111;stroke-width:2.5}
 
 /* One normalized reserve balance, with the detailed stats still in Menu.
    Black is black, and a subtle border makes an empty side legible. */
@@ -192,3 +191,30 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 #balance-white {display:block;background:#f2f5f7;width:50%;height:100%}
 .sr-only {position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;
   overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* Resource traits affect particle formation and motion, never color. */
+#network .web {opacity:.065}
+#network .vein {opacity:.08}
+#fronts .vein {opacity:.12}
+#network .rim,#network .flow {
+  stroke-dasharray:var(--flow-pattern,.1 8 .1 13 .1 5 .1 19);
+  animation-name:resource-flow;
+  animation-duration:calc(var(--flow-seconds,3s) / var(--speed));
+}
+#fronts .rim,#fronts .flow {animation-duration:calc(var(--flow-seconds,1.8s) / var(--speed))}
+#network .rim {stroke-width:calc(4px * var(--particle-size,1))}
+#network .flow {stroke-width:calc(2.7px * var(--particle-size,1))}
+#network .black .flow {stroke-width:calc(2.5px * var(--particle-size,1))}
+#network .mist {stroke-width:calc(1.7px * var(--particle-size,1));
+  animation-duration:calc(var(--mist-seconds,4s) / var(--speed))}
+#network .mist.slow {animation-duration:calc(var(--mist-seconds,4s) * 1.3 / var(--speed))}
+@keyframes resource-flow {to {stroke-dashoffset:var(--flow-offset,-45.4px)}}
+#network .base {r:calc(7.5px * var(--unit));fill:#000;stroke-width:1.7}
+#network .impact {r:calc(1.15px * var(--unit));stroke-width:.6;fill:var(--team);stroke:var(--edge);
+  animation:impact calc(1.4s / var(--speed)) var(--impact-delay) ease-out infinite}
+#network .impact.black {fill:#111;stroke:#999}
+@keyframes impact {
+  from {transform:translate(0,0);opacity:.8}
+  to {transform:translate(calc(var(--impact-x) * var(--unit) * 1px),calc(var(--impact-y) * var(--unit) * 1px));opacity:0}
+}
+@media(prefers-reduced-motion:reduce) {#network .impact {display:none}}

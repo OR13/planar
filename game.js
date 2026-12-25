@@ -302,45 +302,64 @@ function stream() {
 }
 function tint(t) {return t?t.i?'black':'white':'neutral';}
 
-// Endpoints remain the exact graph sites. Bundles wander around a
-// shared centerline, with finer filaments splitting and rejoining it.
-function fibers(a,b,resource,key,straight=false) {
+// Both ends of a contest use the same organic centerline, traced in
+// opposite directions. The contact spark follows that actual curve.
+function centerline(a,b,key) {
+  const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
+  const nx=-dy/len,ny=dx/len,rand=randomStream(key);
+  const amp=Math.min(115,len*.13);
+  const bend=(rand()-.5)*amp*1.6,phase=rand()*Math.PI*2;
+  return t=>{
+    const offset=Math.sin(Math.PI*t)*(bend+amp*.6*Math.sin(t*Math.PI*2+phase)+amp*.2*Math.sin(t*Math.PI*4-phase));
+    return [a.x+dx*t+nx*offset,a.y+dy*t+ny*offset];
+  };
+}
+function configureParticles(el,profile) {
+  el.dataset.profile=profile.name;
+  el.dataset.color=profile.color;
+  el.dataset.bonus=profile.bonus;
+  el.style.setProperty('--flow-pattern',profile.dashes.join(' '));
+  el.style.setProperty('--flow-offset',-profile.cycle+'px');
+  el.style.setProperty('--flow-seconds',profile.seconds+'s');
+  el.style.setProperty('--mist-seconds',profile.seconds*1.36+'s');
+  el.style.setProperty('--particle-size',profile.size);
+}
+function fibers(a,b,key,profile,curve=centerline(a,b,key)) {
   const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
   if(len<1) return '';
-  const nx=-dy/len,ny=dx/len,rand=randomStream(key);
-  const span=Math.min(86,len*.09);
-  const segments=Math.max(3,Math.ceil(len/165));
-  const bend=(rand()-.5)*span*1.9,phase=rand()*6;
-  function at(t,fuzz=0) {
-    const offset=Math.sin(t*Math.PI)*((straight?0:bend+span*.32*Math.sin(9*t+phase))+fuzz);
-    return [round(a.x+t*dx+nx*offset),round(a.y+t*dy+ny*offset)];
-  }
+  const nx=-dy/len,ny=dx/len,rand=randomStream(key+'particles');
+  const span=Math.min(108,len*.115)*profile.spread;
+  const segments=Math.max(5,Math.ceil(len/82));
   function strand(fuzz) {
+    const phase=rand()*Math.PI*2,lean=(rand()-.5)*fuzz;
+    function at(t) {
+      const [x,y]=curve(t);
+      const offset=Math.sin(Math.PI*t)*(lean+fuzz*.25*Math.sin(t*11+phase));
+      return [round(x+nx*offset),round(y+ny*offset)];
+    }
     let path='M'+at(0),prev=at(0);
     for(let i=1;i<=segments;i++) {
-      const point=at(i/segments,(rand()-.5)*fuzz);
+      const point=at(i/segments);
       path+='Q'+prev+' '+[round((prev[0]+point[0])/2),round((prev[1]+point[1])/2)];
       prev=point;
     }
     return path+'L'+prev;
   }
-  const trunk=strand(0),web=Array.from({length:5},()=>strand(span*1.5)).join('');
-  const layers=[['web',web],['vein',trunk]];
-  // Contest lanes carry only opposing monochrome particles. Colored
-  // resource glyphs belong to supply fibers, not the attack paths.
-  if(!straight) {
-    const count=Math.max(1,Math.round(len/85));
-    let shapes='';
-    for(let i=0;i<count;i++) {
-      const [x,y]=at((i+.35+rand()*.3)/count,(rand()-.5)*span*.24);
-      shapes+=polygon(x,y,Math.min(10+rand()*5,len*.09),resource.sides,Math.atan2(dy,dx));
-    }
-    layers.push(['cargo',shapes]);
-  }
-  layers.push(['mist',Array.from({length:3},()=>strand(span*1.1)).join('')],
-    ['mist slow',Array.from({length:3},()=>strand(span*1.4)).join('')],['rim',trunk],['flow',trunk]);
-  const color=`fill="hsl(${resource.hue} 93% 62%)"`;
-  return layers.map(([cls,d])=>`<path class="${cls}" ${cls==='cargo'?color:''} d="${d}"/>`).join('');
+  const trunk=strand(0);
+  const web=Array.from({length:profile.filaments},()=>strand(span*1.5)).join('');
+  const mist=Array.from({length:Math.ceil(profile.filaments/2)},()=>strand(span*1.2)).join('');
+  const mistSlow=Array.from({length:Math.floor(profile.filaments/2)},()=>strand(span*1.55)).join('');
+  const layers=[['web',web],['vein',trunk],['mist',mist],['mist slow',mistSlow],['rim',trunk],['flow',trunk]];
+  // Resource polygons are rendered only by cluster()/stream(), never
+  // inside the network. Every path uses its team's grayscale particles.
+  return layers.map(([cls,d])=>`<path class="${cls}" d="${d}"/>`).join('');
+}
+function impactParticles(key) {
+  const r=randomStream(key+'impact');
+  return Array.from({length:8},(_,i)=>{
+    const a=r()*Math.PI*2,dist=4+r()*10;
+    return `<circle class="impact ${i%2?'black':'white'}" style="--impact-x:${(Math.cos(a)*dist).toFixed(2)};--impact-y:${(Math.sin(a)*dist).toFixed(2)};--impact-delay:${(-r()*1.6).toFixed(2)}s"/>`;
+  }).join('');
 }
 // Stable per-link groups prevent the animation phase from resetting each
 // time a different edge is created, captured or pruned.
@@ -350,7 +369,8 @@ function syncTrees() {
     const key=t.i+':'+i+'/'+j;wanted.add(key);
     if(treeViews.has(key)) continue;
     const el=svgNode('g');el.setAttribute('class',tint(t));el.dataset.tree=key;
-    const a=cells[i],b=cells[j];el.innerHTML=fibers(a,b,b,i+'/'+j);
+    const a=cells[i],b=cells[j],profile=particleProfile(b);
+    configureParticles(el,profile);el.innerHTML=fibers(a,b,i+'/'+j,profile);
     $('#trees').append(el);treeViews.set(key,el);
     grow(el,a,b,TICK_MS*.9);
   }
@@ -365,16 +385,18 @@ function syncFronts() {
     let view=frontViews.get(key);
     if(!view) {
       const el=svgNode('g');el.dataset.lane=key;
-      el.innerHTML='<g class="white"></g><g class="black"></g><g class="clash"><circle class="pulse"/><circle class="spark"/></g>';
+      el.innerHTML='<g class="white"></g><g class="black"></g><g class="clash"><circle class="spark"/>'+impactParticles(key)+'</g>';
       $('#fronts').append(el);
-      el.children[0].innerHTML=fibers(a,b,a,key+'0',true);
-      el.children[1].innerHTML=fibers(b,a,b,key+'1',true);
-      const clips=[clipAlong(el.children[0],a,b),clipAlong(el.children[1],b,a)];
+      const curve=centerline(a,b,key),p=particleProfile(a,affinity(a,b),true),q=particleProfile(b,affinity(b,a),true);
+      configureParticles(el.children[0],p);configureParticles(el.children[1],q);
+      el.children[0].innerHTML=fibers(a,b,key+'0',p,curve);
+      el.children[1].innerHTML=fibers(b,a,key+'1',q,t=>curve(1-t));
+      const clips=[clipAlong(el.children[0],a,b,300),clipAlong(el.children[1],b,a,300)];
       view={el,clips,pos:lane.pos,target:lane.pos,growth:0};
       view.draw=pos=>{
         view.pos=pos;clips[0].set(pos*view.growth);clips[1].set((1-pos)*view.growth);
         el.lastElementChild.style.opacity=view.growth**3;
-        el.lastElementChild.setAttribute('transform','translate('+(a.x+(b.x-a.x)*pos)+' '+(a.y+(b.y-a.y)*pos)+')');
+        el.lastElementChild.setAttribute('transform','translate('+curve(pos).join(' ')+')');
       };
       frontViews.set(key,view);
       view.draw(lane.pos);
@@ -485,7 +507,7 @@ function render() {
       g.setAttribute('transform',`translate(${s.hub.x} ${s.hub.y})`);
       g.setAttribute('class',owner);
       g.innerHTML=(s.owner===null?'':`<circle class="wave"/>`)+
-        (s===s.owner?.base?'<rect class="base" transform="rotate(45)"/>':'<circle class="hub"/>')+
+        (s===s.owner?.base?'<circle class="base"/>':'<circle class="hub"/>')+
         (s.owner?'<circle class="core"/>':'');
       $('#hubs').insertBefore(g,$('#hubs').children[i]??null);
     }
@@ -504,7 +526,7 @@ function inspect() {
       const n=colorNumber(b.hub.hue),k=a.hub.sides;
       const bonus=affinity(a.hub,b.hub);
       const match=bonus===0?'coprime':bonus===1.05?'divides':'shared factor';
-      return names[a.owner.i]+' · '+k+' sides vs color '+n+' ('+match+') +'+bonus;
+      return names[a.owner.i]+' · '+particleProfile(a.hub,bonus,true).name+' · '+k+' sides vs color '+n+' ('+match+') +'+bonus;
     };
     $('#inspect').textContent=detail(lane.a,lane.b)+'\n'+detail(lane.b,lane.a);
     return;

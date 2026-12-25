@@ -10,8 +10,8 @@ pause the simulation. Camera controls never affect decisions.
 
 ## Reading a battle
 
-- The diamonds are home patches. Capture the opposing home or outlast its health to win.
-- Colored polygons on supply fibers represent the captured patch. Attack paths use only monochrome particles. Black and white particles identify the network. Each tree supports 12 live links.
+- The larger round nests are home patches. Capture the opposing home or outlast its health to win.
+- Colored polygons occur only in resource patches. Supply and attack paths use only monochrome particles; triangle resources produce needle rushes, squares dense columns, pentagons forked eddies, hexagons swarms and heptagons rolling bursts. Hue band controls cadence and spacing, while the existing factor-affinity bonus boosts visible particle speed and density. Each tree supports 12 live links.
 - Feeding spreads smaller fibers through the patch. Cells darken as they run dry. Capture never replenishes a patch.
 - Every battle lane drains both sides. The moving white front pushes toward the weaker hub. Hubs cut off from home lose their supply.
 - The single white-versus-black bar shows the two networks’ relative reserves. Hover over a discovered patch to see the remaining amount. Open Menu for health, links and unmet needs.
@@ -37,7 +37,7 @@ viewer loads independent chunks while panning and uses sampled range
 markers at distant zoom levels. Each patch’s hub is the cell nearest
 its centroid. Both networks use the same noncrossing routes between
 hubs. The underlying graph stays planar while the rendered fibers
-wander and split. New branches and feeding roots extend progressively; contested fronts interpolate between simulation ticks. Existing particle paths retain their animation phase. The camera eases toward expanding territory without changing orientation until you pan or zoom.
+wander and split; each contested edge shares a single curved centerline. New branches and feeding roots extend progressively; contested fronts interpolate between simulation ticks. Existing particle paths retain their animation phase. The camera eases toward expanding territory without changing orientation until you pan or zoom.
 
 Six seeded profiles include curved ridges, crescents, forks, scalloped
 massifs, tapered slopes and eroded chains. Wider gaps and a resource-free
@@ -76,7 +76,7 @@ Open index.html directly or run a local static server. Run `node world.test.js`
 to check deterministic generation, configuration, connectivity, spatial
 correlation and edge crossings. Run `node graph.test.js` and `node audio.test.js`
 for trees, matching, decay and music tests. Run `node battle.test.js` for
-replays, resource balance, contact and planar connectivity. No build step is required.
+replays, resource balance, contact and planar connectivity. Run `node particle-profile.test.js` for all 120 shape/color particle profiles. No build step is required.
 
 world.js clips terrain against weighted bisectors. graph.js supplies tree
 and matching rules. battle.js advances both AIs in fixed deterministic ticks; the renderer presents them every 1.5 seconds at normal speed.
