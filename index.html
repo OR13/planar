@@ -9,12 +9,7 @@
 <body>
 <header>
 <h1><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 24 15 4 28 24Z M4 24 17 17 15 4 M17 17 28 24" stroke="currentColor" stroke-width="1.7" fill="none"/><circle cx="4" cy="24" r="3.5"/><circle cx="15" cy="4" r="3.5"/><circle cx="28" cy="24" r="3.5"/><circle cx="17" cy="17" r="3"/></svg>Planar</h1>
-<form><label for="seed">Seed</label><input id="seed" autocomplete="off" maxlength="1600" required spellcheck="false">
-<button title="Load seed" aria-label="Load seed">↵</button>
-<button id="shuffle" type="button" title="Random world" aria-label="Random world"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 5H5Q7 5 10 10T15 15H18M2 15H5Q7 15 8 13M12 7Q13 5 15 5H18M15 2L18 5L15 8M15 12L18 15L15 18"/></svg></button></form>
-<nav><button id="sound" aria-label="Sound" aria-pressed="true" title="Toggle sound">
-<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-<path d="M3 9H7L12 5V19L7 15H3Z"/><path id="off" d="M16 10L21 15M21 10L16 15"/><path id="on" d="M16 9Q19 12 16 15M19 6Q25 12 19 18"/></svg></button><button id="inventory" aria-expanded="false">Yield</button><button id="undo">Undo</button><button id="reset">Restart</button><button id="help">Menu</button></nav>
+<nav><button id="inventory" aria-expanded="false">Yield</button><button id="reset">Restart</button><button id="help">Menu</button></nav>
 </header>
 <div id="play"><main>
 <svg id="map" aria-label="Voronoi world" role="group" tabindex="0">
@@ -32,6 +27,7 @@
 <g mask="url(#fog)"><g id="terrain"></g><g id="network"></g><g id="nodes"></g></g>
 </svg>
 <canvas id="particles" aria-hidden="true"></canvas>
+<output id="hint" role="status"></output>
 <div id="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="center" aria-label="Center on selection">◎</button><button id="zoomOut" aria-label="Zoom out">−</button><output id="level"></output></div>
 </main>
 <aside aria-label="Captured resources">
@@ -43,9 +39,13 @@
 <div id="resources"></div>
 <p id="empty">Close a loop around colored cells to start generating resources.</p>
 </aside></div>
-<footer><b id="score"></b><span id="hint" aria-live="polite"></span><span id="info"></span></footer>
 <dialog><button id="close" aria-label="Close">×</button>
 <h2>Planar</h2>
+<p id="score"></p>
+<form><label for="seed">Seed</label><input id="seed" autocomplete="off" maxlength="1600" required spellcheck="false">
+<button title="Load seed" aria-label="Load seed">↵</button>
+<button id="shuffle" type="button" title="Random world" aria-label="Random world"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 5H5Q7 5 10 10T15 15H18M2 15H5Q7 15 8 13M12 7Q13 5 15 5H18M15 2L18 5L15 8M15 12L18 15L15 18"/></svg></button></form>
+<button id="undo" aria-keyshortcuts="Meta+Z Control+Z">Undo last move <kbd>⌘ Z / Ctrl Z</kbd></button>
 <section class="controls">
 <button id="listen" aria-pressed="true">Sound on</button>
 <label>Volume <input type="range" id="volume" value="45" min="0" max="100"></label>

@@ -5,7 +5,7 @@
 Drag from the selected white point or an existing junction in the stream.
 A dashed line previews the next connection. The temporary path disappears
 on release, leaving moving particles. Click or use Tab and Enter for single steps.
-Drag away from the graph to pan. Scroll to zoom. Undo removes the last edge.
+Drag away from the graph to pan. Scroll to zoom. Use Menu → Undo last move or press ⌘Z / Ctrl+Z.
 
 ## Capture and production
 
@@ -95,7 +95,7 @@ GitHub Pages publishes the repository root on pushes to main.
 
 ## Sound
 
-Sound defaults to on. Use the speaker button or Menu to mute it. The menu plays steady
+Sound defaults to on. Open Menu to mute it or change the volume. The menu plays steady
 brown noise. Return to the map to hear resonant noise tuned to Camelot
 1A, the initial and only option in the key selector.
 

@@ -21,7 +21,7 @@ function audioError() {
   showSound();
 }
 function showSound() {
-  for(const el of [$('#sound'),$('#listen')]) el.setAttribute('aria-pressed',String(enabled));
+  $('#listen').setAttribute('aria-pressed',String(enabled));
   $('#listen').textContent=enabled?'Sound on':'Sound off';
 }
 function startSound() {
@@ -44,12 +44,12 @@ function toggleSound() {
 // Some browsers keep a new context suspended until user activation.
 function unlockAudio(event) {
   if(!enabled || !context || context.state==='running') return;
-  if(event.target.closest?.('#sound,#listen')) return;
+  if(event.target.closest?.('#listen')) return;
   context.resume().catch(audioError);
 }
 for(const type of ['pointerdown','pointerup','keydown','click'])
   document.addEventListener(type,unlockAudio,true);
-$('#listen').onclick=$('#sound').onclick=toggleSound;
+$('#listen').onclick=toggleSound;
 $('#key').onchange=e=>sound?.tune(e.target.value);
 $('#volume').oninput=mix;
 document.addEventListener('visibilitychange',mix);
@@ -162,6 +162,7 @@ function cluster(c) {
   const contours=c.count?`<clipPath id="${clip}"><polygon points="${poly}"/></clipPath>
     <path class="contours" clip-path="url(#${clip})" d="${c.contours??=world.contours(c)}"/>`:'';
   return `<g data-id="${c.id}" role="button" class="${c.bridge?'bridge':''}" style="--h:${c.hue};--fade:${c.fade};--height:${c.height||0}" aria-label="Cell ${c.id}, ${describe(c)}">
+    <title>${describe(c)}</title>
     <polygon class="zone" points="${poly}"/>${contours}
     <path class="glyphs" pointer-events="none" d="${glyphs(c)}"/></g>`;
 }
@@ -266,11 +267,19 @@ function visibility() {
   $('#lights').setAttribute('href',fog.toDataURL());
   alpha=pixels.data;
 }
+let hintTimer;
+function notify(text) {
+  clearTimeout(hintTimer);
+  $('#hint').textContent=text;
+  hintTimer=setTimeout(()=>$('#hint').textContent='',2200);
+}
 function load(name) {
   try { world=createWorld(name); }
   catch(err) { input.setCustomValidity(err.message); input.reportValidity(); return; }
   input.setCustomValidity('');
   seed=input.value=name;
+  if(menu.open) menu.close();
+  $('#hint').textContent='';
   const url=new URL(location.href);
   url.searchParams.set('seed',seed);
   history.replaceState(null,'',url);
@@ -323,12 +332,10 @@ function draw() {
   preview();
   $('#undo').disabled=!links.length;
   $('#score').textContent=`${links.length} edge${links.length===1?'':'s'} · ${captured.size} enclosed`;
-  $('#hint').textContent=links.length?'Close a loop. Right-click inside to tighten.':'Drag from the white point to explore.';
-  $('#info').textContent=describe(cells[selected]);
 }
 function choose(id,building=false) {
   if(!cells[id] || cells[id].count) {
-    $('#hint').textContent='Surround colored cells to capture them.';
+    notify('Surround colored cells to capture them.');
     return;
   }
   if(steps.has(id)) {
@@ -341,7 +348,7 @@ function choose(id,building=false) {
     for(const c of found) captured.set(c.id,c);
     if(found.length) inventory();
     render();
-    if(found.length) $('#hint').textContent=`Captured ${found.length} colored cells.`;
+    if(found.length) notify(`Captured ${found.length} colored cells.`);
   } else if(owned.has(id) && !building) {
     selected=id;
     draw();
@@ -379,7 +386,7 @@ function preview(id) {
 function pull(point) {
   const result=tighten(cells,links,point,home,captured);
   if(result.status!=='changed') {
-    $('#hint').textContent=result.status==='tight'?'No shorter path found.':'Right-click inside a closed loop.';
+    notify(result.status==='tight'?'No shorter path found.':'Right-click inside a closed loop.');
     return;
   }
   const before={links,selected,points:links.flat().map(id=>cells[id]),
@@ -392,7 +399,7 @@ function pull(point) {
   for(const cycle of faces(cells,links)) historyOfMoves.push({cycle,found:[]});
   if(!links.flat().includes(selected)) selected=result.ring[0];
   render();
-  $('#hint').textContent='Loop tightened. Undo to restore it.';
+  notify('Loop tightened. Undo to restore it.');
 }
 map.oncontextmenu=e=>{
   e.preventDefault();
@@ -438,7 +445,6 @@ map.onpointermove=e=>{
   if(!drag) {
     const id=e.target.closest('[data-id]')?.dataset.id;
     preview(id);
-    $('#info').textContent=describe(cells[id??selected]);
     return;
   }
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
@@ -461,13 +467,12 @@ map.onpointerup=e=>{
   preview();
 };
 map.onlostpointercapture=()=>{drag=null;preview();};
-map.onpointerleave=()=>{preview();$('#info').textContent=describe(cells[selected]);};
+map.onpointerleave=()=>preview();
 map.onfocusout=()=>preview();
 map.onfocusin=e=>{
   if(e.target.dataset.id) {
     const c=cells[e.target.dataset.id];
     if(e.target.matches(':focus-visible')) {preview(c.id);cx=c.x;cy=c.y;view();}
-    $('#info').textContent=describe(c);
   }
 };
 map.onkeydown=e=>{
@@ -480,7 +485,9 @@ map.onkeydown=e=>{
 $('#zoomIn').onclick=()=>zoom(1.3);
 $('#center').onclick=center;
 $('#zoomOut').onclick=()=>zoom(1/1.3);
-$('#undo').onclick=()=>{
+function undo() {
+  if(!links.length || drag) return;
+  if(menu.open) menu.close();
   if(pulls.at(-1)?.length===links.length) {
     const previous=pulls.pop();
     links=previous.links;
@@ -499,10 +506,21 @@ $('#undo').onclick=()=>{
   render();
   center();
 };
+$('#undo').onclick=undo;
+document.addEventListener('keydown',e=>{
+  if(!(e.metaKey||e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase()!=='z') return;
+  if(e.target.matches('input,textarea,select,[contenteditable]')) return;
+  e.preventDefault();
+  undo();
+});
 $('#reset').onclick=()=>load(seed);
 $('#shuffle').onclick=()=>load(crypto.getRandomValues(new Uint32Array(1))[0].toString(36));
 $('#help').onclick=()=>{menu.showModal();mix();};
-menu.onclose=mix;
+menu.onclose=()=>{
+  input.value=seed;
+  input.setCustomValidity('');
+  mix();
+};
 $('#resume').onclick=$('#close').onclick=()=>menu.close();
 input.oninput=()=>input.setCustomValidity('');
 $('form').onsubmit=e=>{e.preventDefault();load(input.value.trim());};
