@@ -33,6 +33,27 @@ units per second. Elevation is hue divided by the greater of 285 and the
 highest configured hue. Divide the combined rate by the cube of the number
 of distinct ingredients. A pair runs at ⅛ speed and a triple at 1/27.
 
+## Recipes and supply
+
+Separate loops give independent production. Mix distinct hue and side-count
+pairs within one loop for a slower composite. Each extra pair in that loop
+adds 0.75 Resource 00 per second. Special effects apply across the graph
+while any loop supplies them. Duplicate sources provide backup. The drag
+preview shows which effects would start or stop.
+
+| Path length | Supply needed beyond this point | Effect |
+| --- | --- | --- |
+| 60 | Two distinct pairs anywhere | Diversity |
+| 100 | Two pairs in one loop | Composite production |
+| 135 | Alloy, two side counts in one loop | 20% lower base upkeep |
+| 165 | Lens, two hues at least 60° apart in one loop | 35% farther vision |
+| 210 | Capacitor, three pairs in one loop | Reserve capacity rises to 32 |
+
+Each missing supply costs an additional 1 Resource 00 per second per 70
+path above its threshold, prorated. The game skips requirements unavailable
+in the seed palette. Losing the last Capacitor cuts stored reserves to 20
+if they were higher. Discoveries stay listed until restart.
+
 ## White path
 
 Start with 40 path. Every 100 world units of graph costs one path.

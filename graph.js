@@ -497,7 +497,8 @@ function maintenance(points,edges,bins) {
       weight+=c.count;
       extra+=c.count*(bonus[c.tier]??0);
     }
-    const rate=1+extra/weight;
+    const kinds=new Set([...members.values()].map(c=>c.hue+'/'+c.sides));
+    const rate=1+extra/weight+.75*(kinds.size-1);
     income+=rate;
     const perimeter=ids.reduce((s,a,i)=>s+distance(points[a],points[ids[(i+1)%ids.length]]),0);
     ids.forEach((a,i)=>{
@@ -516,9 +517,59 @@ function maintenance(points,edges,bins) {
   }
   return {income,upkeep:networkLength(points,edges)/(100*pathPerUnit),weakest};
 }
-function advanceReserve(amount,damage,net,seconds) {
-  if(net>=-1e-9) return {amount:Math.min(reserveLimit,amount+Math.max(0,net)*seconds),damage:0};
+function advanceReserve(amount,damage,net,seconds,limit=reserveLimit) {
+  if(net>=-1e-9) return {amount:Math.min(limit,amount+Math.max(0,net)*seconds),damage:0};
   const uncovered=Math.max(0,seconds-amount/(-net));
   return {amount:Math.max(0,amount+net*seconds),damage:Math.min(failureTime,damage+uncovered)};
 }
 if(typeof module!=='undefined') Object.assign(module.exports,{maintenance,advanceReserve,failureTime,fracture,collapseDelay});
+
+// A recipe is active only while its ingredients share a bounded face.
+// Duplicate recipes provide redundancy, not another copy of the bonus.
+const materials={
+  Alloy:'20% less base upkeep',
+  Lens:'35% farther vision',
+  Capacitor:'+12 reserve capacity'
+};
+function contrast(a,b) {
+  return Math.min(Math.abs(a-b),360-Math.abs(a-b))>=60;
+}
+function recipes(parts) {
+  const names=[];
+  if(new Set(parts.map(g=>g.sides)).size>1) names.push('Alloy');
+  if(parts.some(a=>parts.some(b=>contrast(a.hue,b.hue)))) names.push('Lens');
+  if(parts.length>=3) names.push('Capacitor');
+  return names;
+}
+function supply(products,config) {
+  const active=new Set(products.flatMap(p=>recipes(p.ingredients)));
+  const types=new Set(products.flatMap(p=>p.ingredients.map(g=>g.key)));
+  const possible=config.hues.length*config.sides.length;
+  const goals=[];
+  function need(at,label,met) {if(!met) goals.push({at,label});}
+  if(possible>1) {
+    need(60,'Sustain two color–shape pairs',types.size>=2);
+    need(100,'Combine two pairs in one loop',products.some(p=>p.ingredients.length>1));
+  }
+  if(config.sides.length>1) need(135,'Alloy · mix side counts in one loop',active.has('Alloy'));
+  if(config.hues.some(a=>config.hues.some(b=>contrast(a,b))))
+    need(165,'Lens · mix hues at least 60° apart',active.has('Lens'));
+  if(possible>=3) need(210,'Capacitor · combine three pairs',active.has('Capacitor'));
+  return {active,goals,factor:active.has('Alloy')?.8:1,
+    limit:reserveLimit+(active.has('Capacitor')?12:0),sight:active.has('Lens')?1.35:1};
+}
+function operatingCost(length,supply) {
+  const excess=supply.goals.reduce((sum,g)=>sum+Math.max(0,length-g.at),0);
+  return (length*supply.factor+excess*.5)/pathPerUnit;
+}
+// Invert the piecewise linear cost curve at each missing supply threshold.
+function supportedPath(income,supply) {
+  let slope=supply.factor, total=income*pathPerUnit;
+  for(const goal of supply.goals) {
+    if(total<=goal.at*slope) break;
+    total+=goal.at*.5;
+    slope+=.5;
+  }
+  return total/slope;
+}
+if(typeof module!=='undefined') Object.assign(module.exports,{recipes,supply,operatingCost,supportedPath});

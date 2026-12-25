@@ -43,6 +43,7 @@
 <div class="production"><span id="net">+0.00/s</span><button id="convert" title="Spend 10 Resource 00 for one path" disabled>10 → 1 path</button></div>
 <div id="outlook"></div>
 </section>
+<section id="goal"><strong id="goalTitle"></strong><p id="goalText"></p><small id="discoveries"></small></section>
 <div id="resources"></div>
 <p id="empty">Surround colored cells to make more white path. Rarer colors and shapes give you more path per unit.</p>
 </aside></div>
@@ -72,6 +73,10 @@
 <p>Red marks the lowlands and violet the peaks. Polygons get fewer and darker toward each patch’s edge.</p>
 <p>Your graph lights the map. Extend a branch to see through the fog. The world has no outer edge. New chunks load as you explore. Zoom out to see farther, down to 25%.</p>
 <p>Drag away from the graph to pan. Scroll or use + and − to zoom. Press ◎ to center your selection. Tab through targets and press Enter to connect.</p>
+<h3>Recipes and supply</h3>
+<p>Each hue and side count makes a distinct pair. Every extra pair inside a loop adds 0.75 Resource 00 per second. Combine pairs inside one loop to discover materials. Their effects last while at least one loop makes the recipe. One loop can make several effects at once.</p>
+<p>Alloy requires two different side counts and cuts base upkeep by 20%. Lens needs two hues at least 60° apart and extends vision by 35%. Capacitor needs three distinct pairs and increases reserve capacity from 20 to 32. Losing it discards any excess.</p>
+<p>As the graph grows, the sidebar shows the next missing supply. For every 70 path beyond its threshold, each missing supply costs an extra unit per second. The cost grows gradually and disappears when you restore the supply or shorten the network.</p>
 <h3>World seed</h3>
 <p>Enter a name and press Return. Copy the URL to share the starting world. For custom rules, try</p>
 <code>Prism|0,60,120,240,300|3,4,6,9|2</code>

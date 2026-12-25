@@ -58,6 +58,8 @@ const captured=new Map(), historyOfMoves=[], edits=[];
 const startingPath=40, unitsPerPath=10;
 let white=0, whiteRate=0, upkeep=0, damage=0, weakest=null;
 let stage=0, threatened=new Set();
+let config, supplies, baseRadius=870;
+const discovered=new Set();
 let paused=document.hidden;
 function pauseClock() {
   lastCredit=performance.now();
@@ -65,13 +67,13 @@ function pauseClock() {
 }
 document.addEventListener('visibilitychange',pauseClock);
 function showWhite() {
-  const label=white.toFixed(2)+' / '+reserveLimit;
+  const label=white.toFixed(2)+' / '+supplies.limit;
   const net=whiteRate-upkeep;
   const fill=$('#reserveFill'),outlook=$('#outlook');
-  fill.style.transform='scaleX('+white/reserveLimit+')';
+  fill.style.transform='scaleX('+white/supplies.limit+')';
   fill.classList.toggle('deficit',net< -1e-9);
   outlook.classList.toggle('deficit',net< -1e-9);
-  const length=(Math.floor(net*pathPerUnit*10+1e-8)/10);
+  const length=Math.floor((supportedPath(whiteRate,supplies)-built)*10+1e-8)/10;
   const amount=Math.abs(length).toFixed(1);
   const message=net< -1e-9?'Cut '+amount+' path or add income. '+collapseETA(net)+'s to failure.':
     built?amount+' more path supported':'Close a loop to cover upkeep.';
@@ -91,8 +93,8 @@ $('#convert').onclick=()=>{
 };
 let capacity, built, pathRate, lastCredit, draftCost=0;
 const pathLength=edges=>networkLength(cells,edges)/100;
-function collapseETA(net) {
-  return Math.max(1,Math.ceil(white/-net+collapseDelay(stage)-damage));
+function collapseETA(net,limit=supplies.limit) {
+  return Math.max(1,Math.ceil(Math.min(white,limit)/-net+collapseDelay(stage)-damage));
 }
 function showPath() {
   const remaining=Math.max(0,capacity-built);
@@ -104,15 +106,16 @@ function showPath() {
   cost.classList.toggle('strained',deficit && draftCost<=remaining);
   const preview=estimate?'Path  '+draftCost.toFixed(2)+' / '+remaining.toFixed(2)+
     '\nNet  '+(deficit?'−':'+')+Math.abs(net).toFixed(2)+'/s'+
-    (deficit?' · '+collapseETA(net)+'s to failure':' · Stable'):'';
-  if(cost.textContent!==preview) cost.textContent=preview;
+    (deficit?' · '+collapseETA(net,estimate.limit)+'s to failure':' · Stable'):'';
+  const text=preview+(estimate?.note?'\n'+estimate.note:'');
+  if(cost.textContent!==text) cost.textContent=text;
 }
 function credit() {
   const now=performance.now();
   // Production is simulation time, independent of visible sprites or FPS.
   const elapsed=paused?0:(now-lastCredit)/1000;
   capacity+=pathRate*elapsed;
-  const state=advanceReserve(white,damage,whiteRate-upkeep,elapsed);
+  const state=advanceReserve(white,damage,whiteRate-upkeep,elapsed,supplies.limit);
   white=state.amount;
   damage=state.damage;
   showWhite();
@@ -179,7 +182,18 @@ function inventory(bins) {
   built=pathLength(links);
   const budget=maintenance(cells,links,bins??[]);
   whiteRate=budget.income;
-  upkeep=budget.upkeep;
+  supplies=supply(products,config);
+  white=Math.min(white,supplies.limit);
+  radius=baseRadius*supplies.sight;
+  upkeep=operatingCost(built,supplies);
+  const gap=supplies.goals[0];
+  const penalty=upkeep-built*supplies.factor/pathPerUnit;
+  const goal=$('#goal');
+  goal.classList.toggle('deficit',penalty>1e-9);
+  $('#goalTitle').textContent=gap?(penalty>1e-9?'Missing supply · +'+penalty.toFixed(2)+'/s upkeep':'Before '+gap.at+' path'):'All supplies active';
+  $('#goalText').textContent=gap?gap.label:'Keep your recipes enclosed.';
+  for(const name of supplies.active) discovered.add(name);
+  $('#discoveries').textContent=[...discovered].map(name=>supplies.active.has(name)?name:name+' (offline)').join(' · ');
   weakest=budget.weakest;
   const net=whiteRate-upkeep;
   if(net>=-1e-9) stage=damage=0;
@@ -199,8 +213,10 @@ function inventory(bins) {
       `<div class="part">${icon(g)}<span>${g.hue}° · ${g.sides} sides</span><span>${g.tier}</span></div>`
     ).join('');
     const source=loopLabel(item.loops);
+    const effects=recipes(item.ingredients).map(name=>`<p class="effect">${name} · ${materials[name]}</p>`).join('');
+    const support=.75*(item.ingredients.length-1)*item.loops;
     return `<section class="item"><div><strong>${name}</strong><small>${source}</small></div>
-      ${parts}<div class="production"><span>+${item.rate.toFixed(2)}/s</span>
+      ${parts}${effects}${support?`<p class="effect">+${support.toFixed(2)} Resource 00/s</p>`:''}<div class="production"><span>+${item.rate.toFixed(2)}/s</span>
       <span>×${+item.multiplier.toFixed(2)} → ${+item.pathRate.toPrecision(3)} path/s</span></div></section>`;
   }).join('');
 }
@@ -406,6 +422,10 @@ function load(name) {
   catch(err) { input.setCustomValidity(err.message); input.reportValidity(); return; }
   input.setCustomValidity('');
   seed=input.value=name;
+  config=rules(seed);
+  discovered.clear();
+  baseRadius=870;
+  supplies=supply([],config);
   drag=null;
   paused=document.hidden;
   if(menu.open) menu.close();
@@ -435,7 +455,6 @@ function load(name) {
   frameKey=null;
   updateScore();
   selected=home;
-  radius=870;
   scale=initialScale=Math.min(1.15,Math.max(.46,map.clientWidth/1650));
   center();
 }
@@ -522,7 +541,8 @@ function zoom(factor,x=0,y=0) {
   if(drag) return;
   const old=scale;
   scale=Math.max(minScale(),Math.min(3,scale*factor));
-  radius=Math.max(radius,870+145*Math.floor(Math.log2(initialScale/scale)*2+.00001));
+  baseRadius=Math.max(baseRadius,870+145*Math.floor(Math.log2(initialScale/scale)*2+.00001));
+  radius=baseRadius*supplies.sight;
   cx+=x*(1/old-1/scale); cy+=y*(1/old-1/scale);
   view();
 }
@@ -537,13 +557,20 @@ function preview(id) {
     const key=path.join('/');
     if(drag.estimate?.key!==key) {
       // Open strokes cannot change income. Only simulate topology on closure.
-      let cost=pathLength(asEdges(path)),income=whiteRate;
+      let cost=pathLength(asEdges(path)),income=whiteRate,projected=supplies;
       if(drag.closed||drag.snap.length) {
         const plan=planStroke(path);
         cost=pathLength(plan.next)-built;
-        income=maintenance(cells,plan.next,loopBins(cells,plan.next,plan.claims)).income;
+        const bins=loopBins(cells,plan.next,plan.claims);
+        income=maintenance(cells,plan.next,bins).income;
+        projected=supply(loopProducts(cells,plan.next,plan.claims,bins),config);
       }
-      drag.estimate={key,cost,net:income-(built+cost)/pathPerUnit};
+      const changes=[];
+      for(const name of projected.active) if(!supplies.active.has(name)) changes.push('+'+name);
+      for(const name of supplies.active) if(!projected.active.has(name)) changes.push('−'+name);
+      const gap=projected.goals[0];
+      if(gap&&built+cost>gap.at) changes.push(gap.label);
+      drag.estimate={key,cost,net:income-operatingCost(built+cost,projected),note:changes.join(' · '),limit:projected.limit};
     }
   }
   draftCost=drag?.estimate?.cost??0;

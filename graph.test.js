@@ -148,3 +148,33 @@ console.log('Connected cascading failure and acceleration passed');
 assert.deepEqual(advanceReserve(8,0,1,1000),{amount:20,damage:0});
 assert.deepEqual(advanceReserve(20,0,-2,12),{amount:0,damage:2});
 console.log('Bounded reserve and overextension passed');
+
+const {supply,recipes,operatingCost,supportedPath}=require('./graph');
+const palette={hues:[0,45,180],sides:[3,8]};
+const red={hue:0,sides:3,key:'0/3'}, amber={hue:45,sides:8,key:'45/8'}, cyan={hue:180,sides:8,key:'180/8'};
+const recipe=(...ingredients)=>({ingredients});
+const separate=supply([recipe(red),recipe(amber)],palette);
+assert.equal(separate.goals[0].at,100);
+assert.equal(separate.active.size,0);
+const alloy=supply([recipe(red,amber)],palette);
+assert.equal(alloy.factor,.8);
+assert.equal(alloy.sight,1);
+assert.equal(alloy.goals[0].at,165);
+assert.equal(operatingCost(70,alloy),1.6);
+assert.equal(operatingCost(170,separate),(170+35+17.5+2.5)/35);
+assert.deepEqual(recipes([{hue:345,sides:3},red]),[]);
+assert.deepEqual(recipes([amber,cyan]),['Lens']);
+const all=supply([recipe(red,amber,cyan)],palette);
+assert.equal(all.goals.length,0);
+assert.equal(all.limit,32);
+assert.equal(all.sight,1.35);
+assert.equal(advanceReserve(18,0,3,6,all.limit).amount,32);
+assert.equal(supply([recipe(red)],{hues:[0],sides:[3]}).goals.length,0);
+for(const state of [separate,alloy,all]) for(const len of [0,60,102,150,210,450]) {
+  assert(Math.abs(supportedPath(operatingCost(len,state),state)-len)<1e-8);
+}
+console.log('Mixed recipes, supply thresholds and supported path passed');
+const mixedBudget=maintenance(board,outer,[{ids:Object.keys(board),members:pair}]);
+assert.equal(mixedBudget.income,1.75);
+assert.equal(supply([recipe(red,amber),recipe(red,amber)],palette).factor,.8);
+console.log('Composite support and duplicate effects passed');

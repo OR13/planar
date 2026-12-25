@@ -147,3 +147,10 @@ kbd {font:11px var(--mono)}
 #reserveTrack {height:2px;background:#343b40;margin:9px 0}
 #reserveFill {background:white;height:100%;width:100%;transform-origin:left}
 #reserveFill.deficit {background:#ffac88}
+
+#goal {padding:15px 0;border-bottom:1px solid #272c31}
+#goal strong {font-size:13px}
+#goal p,#goal small,.effect {font:11px/1.5 var(--mono);color:#bdc9cd;margin:6px 0 0}
+#goal small,.effect {color:#a1ddca}
+#goal.deficit strong {color:#ffac88}
+#discoveries:empty {display:none}
