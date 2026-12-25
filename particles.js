@@ -1,14 +1,39 @@
 function particleFlow(canvas,origin) {
   const ctx=canvas.getContext('2d');
-  let points={},model,packets=[],sparks=[],last=0,emission=0;
+  let points={},model,streams=[],packets=[],sparks=[],last=0,emission=0;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   function update(cells,edges,cycles) {
     points=cells;
     model=solveFlow(cells,edges,origin,cycles);
+    // Seed a continuous stream along every segment, including low-flow
+    // branches. Prefer circulation over the pressure drop on loop edges.
+    const currents=new Map();
+    for(const {order,flux} of model.loops) order.forEach((a,i)=>{
+      const b=order[(i+1)%order.length];
+      const key=[a,b].sort().join('/');
+      if((currents.get(key)?.flux??-1)<flux) currents.set(key,{a,b,flux});
+    });
+    const old=new Map(streams.map(s=>[s.key,s]));
+    streams=edges.map(([a,b])=>{
+      const key=[a,b].sort().join('/');
+      const current=currents.get(key);
+      if(current) ({a,b}=current);
+      else if(model.nodes.get(a).p<model.nodes.get(b).p) [a,b]=[b,a];
+      const dx=points[b].x-points[a].x,dy=points[b].y-points[a].y;
+      const len=Math.hypot(dx,dy);
+      const flux=current?.flux??Math.abs(model.nodes.get(a).p-model.nodes.get(b).p)*100/len;
+      const rand=randomStream('stream'+key);
+      const previous=old.get(key);
+      const phase=previous?(previous.a===a?previous.phase:1-previous.phase):rand();
+      return {key,a,b,dx,dy,len,phase,speed:42+145*Math.sqrt(flux),bend:2*rand()-1,
+        grains:Array.from({length:Math.ceil(len/2.7)},(_,i)=>({
+          t:(i+rand())/Math.ceil(len/2.7),offset:rand()*2-1,size:.5+rand(),wave:rand()*Math.PI*2
+        }))};
+    });
     const valid=p=>model.nodes.get(p.a)?.paths.some(q=>q.to.id===p.b);
     packets=packets.filter(p=>!p.loop&&valid(p));
     for(const loop of model.loops) {
-      const n=Math.ceil(loop.order.length/7);
+      const n=Math.ceil(loop.order.length/3);
       for(let i=0;i<n;i++){
         const index=Math.floor(i*loop.order.length/n);
         packets.push({loop,index,a:loop.order[index],b:loop.order[(index+1)%loop.order.length],t:0,flux:loop.flux});
@@ -44,26 +69,43 @@ function particleFlow(canvas,origin) {
     }
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.clearRect(0,0,w,h);
-    if(reduced.matches || model.nodes.size===1) return;
+    if(model.nodes.size===1) return;
     function light(x,y,r,opacity) {
       const u=(x-cx)*scale+w/2,v=(y-cy)*scale+h/2;
       ctx.globalAlpha=opacity;
       ctx.drawImage(sprite,u-r,v-r,2*r,2*r);
     }
+    const time=reduced.matches?0:now*.001;
+    const size=Math.max(.55,Math.min(1.5,Math.sqrt(scale)));
+    for(const s of streams) {
+      if(!reduced.matches) s.phase=(s.phase+s.speed*dt/s.len)%1;
+      const a=points[s.a];
+      if(Math.abs(a.x-cx)>w/(2*scale)+320 || Math.abs(a.y-cy)>h/(2*scale)+320) continue;
+      for(const grain of s.grains) {
+        const t=(s.phase+grain.t)%1;
+        const curl=Math.sin(t*Math.PI)*(s.bend*6+2*Math.sin(t*6+time*1.8));
+        const drift=(grain.offset*3.8+Math.sin(grain.wave+time*3)*1.6)/size;
+        const d=(curl+drift)/s.len;
+        const x=a.x+s.dx*t-s.dy*d,y=a.y+s.dy*t+s.dx*d;
+        const opacity=.52+.28*Math.sin(time*3+grain.wave);
+        light(x,y,3.4*size*grain.size,opacity);
+      }
+    }
+    if(reduced.matches) return;
     emission-=dt;
     if(emission<=0) {
       const p=next(origin);
       if(p) packets.push(p);
-      emission=.31;
+      emission=.115;
     }
     packets=packets.filter(p=>{
       const a=points[p.a],b=points[p.b],dx=b.x-a.x,dy=b.y-a.y;
       const len=Math.hypot(dx,dy);
       const speed=80+185*Math.sqrt(Math.min(p.flux,1));
       p.t+=dt*speed/len;
-      for(let i=5;i>=0;i--) {
+      for(let i=2;i>=0;i--) {
         const t=Math.max(0,Math.min(1,p.t-i*3/len));
-        light(a.x+t*dx,a.y+t*dy,Math.max(7,13*Math.sqrt(scale))*(1-i*.1),i ? .15 : 1);
+        light(a.x+t*dx,a.y+t*dy,5.4*size*(1-i*.1),i ? .2 : .96);
       }
       if(p.t<1) return true;
       if(p.loop) {
@@ -81,7 +123,7 @@ function particleFlow(canvas,origin) {
       s.x+=s.vx*dt;s.y+=s.vy*dt;
       s.vx*=Math.exp(-dt*4);s.vy*=Math.exp(-dt*4);
       if(s.life<=0) return false;
-      light(s.x,s.y,6,Math.min(1,s.life*4));return true;
+      light(s.x,s.y,3.5*size,Math.min(1,s.life*4));return true;
     });
   }
   requestAnimationFrame(frame);

@@ -55,7 +55,7 @@ $('#volume').oninput=mix;
 document.addEventListener('visibilitychange',mix);
 let initialScale, world, visible=[], frameKey, radius, steps;
 const particles=particleFlow($('#particles'),home);
-const captured=new Map(), historyOfMoves=[];
+const captured=new Map(), historyOfMoves=[], pulls=[];
 let balance=0,rate=0,lastCredit=performance.now();
 function credit() {
   const now=performance.now();
@@ -161,10 +161,9 @@ function cluster(c) {
   const clip='ridge'+c.i+'_'+c.j;
   const contours=c.count?`<clipPath id="${clip}"><polygon points="${poly}"/></clipPath>
     <path class="contours" clip-path="url(#${clip})" d="${c.contours??=world.contours(c)}"/>`:'';
-  const marker=c.bridge?`<path class="pass" d="M${c.x} ${c.y-6}l6 6 -6 6 -6 -6Z"/>`:'';
   return `<g data-id="${c.id}" role="button" class="${c.bridge?'bridge':''}" style="--h:${c.hue};--fade:${c.fade};--height:${c.height||0}" aria-label="Cell ${c.id}, ${describe(c)}">
     <polygon class="zone" points="${poly}"/>${contours}
-    <path class="glyphs" pointer-events="none" d="${glyphs(c)}"/>${marker}</g>`;
+    <path class="glyphs" pointer-events="none" d="${glyphs(c)}"/></g>`;
 }
 
 function describe(c) {
@@ -278,6 +277,7 @@ function load(name) {
   links=[];
   captured.clear();
   historyOfMoves.length=0;
+  pulls.length=0;
   balance=rate=0;
   inventory();
   elements.clear();
@@ -288,7 +288,7 @@ function load(name) {
   frameKey=null;
   updateScore();
   selected=home;
-  radius=1180;
+  radius=870;
   scale=initialScale=Math.min(1.15,Math.max(.46,map.clientWidth/1650));
   center();
 }
@@ -301,30 +301,29 @@ function targets(from) {
   return set;
 }
 function render() {
-  owned=new Set([home,...links.map(edge=>edge[1])]);
-  particles.update(cells,links,historyOfMoves.map(m=>m.cycle));
+  owned=new Set([home,...links.flat()]);
+  particles.update(cells,links,historyOfMoves.filter(m=>m.cycle.length).map(m=>m.cycle));
   updateScore();
   stream(true);
 }
 function draw() {
   steps=targets(selected);
-  const local=links.filter(([a,b])=>elements.has(a)||elements.has(b));
-  $('#network').innerHTML=local.map(edgePath).join('')+'<g id="preview"></g>';
-  $('#nodes').innerHTML=visible.map(c=>{
-    const current=c.id===selected, mine=owned.has(c.id), next=steps.has(c.id);
+  $('#network').innerHTML='<g id="preview"></g>';
+  for(const c of visible) {
+    const mine=owned.has(c.id), next=steps.has(c.id);
     const el=elements.get(c.id);
-    el.classList.toggle('passable',next);
     el.classList.toggle('claimed',captured.has(c.id));
     el.classList.toggle('target',mine||next);
     el.setAttribute('tabindex',mine||next?'0':'-1');
     el.setAttribute('aria-disabled',String(!mine&&!next));
     el.setAttribute('aria-pressed',String(mine||captured.has(c.id)));
-    if(!mine) return '';
-    return `<circle cx="${c.x}" cy="${c.y}" r="${current?7:3.8}" fill="white" stroke="${next?'#fff':'none'}" stroke-width="3"/>`;
-  }).join('');
+  }
+  const p=cells[selected];
+  $('#nodes').innerHTML=`<circle cx="${p.x}" cy="${p.y}" r="7" fill="white"/>`;
+  preview();
   $('#undo').disabled=!links.length;
   $('#score').textContent=`${links.length} edge${links.length===1?'':'s'} · ${captured.size} enclosed`;
-  $('#hint').textContent=links.length?'Close a loop around a color.':'Drag from the white point through diamonds.';
+  $('#hint').textContent=links.length?'Close a loop. Right-click inside to tighten.':'Drag from the white point to explore.';
   $('#info').textContent=describe(cells[selected]);
 }
 function choose(id,building=false) {
@@ -337,6 +336,7 @@ function choose(id,building=false) {
     const found=cycle.length?harvest(world,cycle.map(v=>cells[v]),captured):[];
     historyOfMoves.push({cycle,found});
     links.push([selected,id]);
+    if(building && drag) drag.path.push(id);
     selected=id;
     for(const c of found) captured.set(c.id,c);
     if(found.length) inventory();
@@ -361,7 +361,7 @@ function center() {const p=cells[selected];cx=p.x;cy=p.y;view();}
 function zoom(factor,x=0,y=0) {
   const old=scale;
   scale=Math.max(minScale(),Math.min(3,scale*factor));
-  radius=Math.max(radius,1180+300*Math.floor(Math.log2(initialScale/scale)*2+.00001));
+  radius=Math.max(radius,870+145*Math.floor(Math.log2(initialScale/scale)*2+.00001));
   cx+=x*(1/old-1/scale); cy+=y*(1/old-1/scale);
   view();
 }
@@ -371,8 +371,33 @@ map.onwheel=e=>{
   zoom(Math.exp(-e.deltaY*.002),e.clientX-box.left-box.width/2,e.clientY-box.top-box.height/2);
 };
 function preview(id) {
-  $('#preview').innerHTML=steps.has(id)?edgePath([selected,id]):'';
+  const route=drag?.build && drag.moved ? drag.path : [];
+  const line=route.length>1?`<polyline class="drawing" points="${route.map(n=>cells[n].x+','+cells[n].y).join(' ')}"/>`:'';
+  const next=steps.has(id)?edgePath([selected,id]):'';
+  $('#preview').innerHTML=line+next;
 }
+function pull(point) {
+  const result=tighten(cells,links,point,home,captured);
+  if(result.status!=='changed') {
+    $('#hint').textContent=result.status==='tight'?'No shorter path found.':'Right-click inside a closed loop.';
+    return;
+  }
+  const before={links,selected,points:links.flat().map(id=>cells[id]),
+    history:historyOfMoves.slice(),length:result.edges.length};
+  pulls.push(before);
+  links=result.edges;
+  // Pulls are atomic. Earlier moves are restored with their original
+  // capture records when this pull is undone.
+  historyOfMoves.length=0;
+  for(const cycle of faces(cells,links)) historyOfMoves.push({cycle,found:[]});
+  if(!links.flat().includes(selected)) selected=result.ring[0];
+  render();
+  $('#hint').textContent='Loop tightened. Undo to restore it.';
+}
+map.oncontextmenu=e=>{
+  e.preventDefault();
+  if(!drag) pull(worldPoint(e));
+};
 function worldPoint(e) {
   return new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM().inverse());
 }
@@ -390,12 +415,22 @@ function trace(p) {
     if(best) choose(best,true);
   }
   drag.last=p;
+  let closest, distance=Infinity;
+  const source=cells[selected];
+  const dxp=p.x-source.x,dyp=p.y-source.y;
+  if(Math.hypot(dxp,dyp)>9) for(const id of steps) {
+    const q=cells[id],x=q.x-source.x,y=q.y-source.y;
+    const angle=(dxp*x+dyp*y)/(Math.hypot(x,y)*Math.hypot(dxp,dyp));
+    const d=Math.hypot(q.x-p.x,q.y-p.y);
+    if(angle>.75 && d<distance) {closest=id;distance=d;}
+  }
+  preview(closest);
 }
 map.onpointerdown=e=>{
-  if(!e.isPrimary||e.button!==0) return;
+  if(!e.isPrimary||e.button!==0||e.ctrlKey) return;
   preview();
   const id=e.target.closest('[data-id]')?.dataset.id;
-  drag={x:e.clientX,y:e.clientY,cx,cy,id,last:worldPoint(e),build:owned.has(id)||steps.has(id)};
+  drag={path:[owned.has(id)?id:selected],x:e.clientX,y:e.clientY,cx,cy,id,last:worldPoint(e),build:owned.has(id)||steps.has(id)};
   map.setPointerCapture(e.pointerId);
 };
 map.onpointermove=e=>{
@@ -423,8 +458,9 @@ map.onpointerup=e=>{
   if(drag.moved && drag.build) trace(worldPoint(e));
   else if(!drag.moved && drag.id!=null) choose(drag.id);
   drag=null;
+  preview();
 };
-map.onlostpointercapture=()=>{drag=null;};
+map.onlostpointercapture=()=>{drag=null;preview();};
 map.onpointerleave=()=>{preview();$('#info').textContent=describe(cells[selected]);};
 map.onfocusout=()=>preview();
 map.onfocusin=e=>{
@@ -445,6 +481,17 @@ $('#zoomIn').onclick=()=>zoom(1.3);
 $('#center').onclick=center;
 $('#zoomOut').onclick=()=>zoom(1/1.3);
 $('#undo').onclick=()=>{
+  if(pulls.at(-1)?.length===links.length) {
+    const previous=pulls.pop();
+    links=previous.links;
+    selected=previous.selected;
+    for(const p of previous.points) cells[p.id]=p;
+    historyOfMoves.length=0;
+    for(const move of previous.history) historyOfMoves.push(move);
+    render();
+    center();
+    return;
+  }
   selected=links.pop()[0];
   const {found}=historyOfMoves.pop();
   for(const c of found) captured.delete(c.id);

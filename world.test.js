@@ -5,6 +5,7 @@ assert.throws(()=>rules('bad|30|13|2'));
 assert.throws(()=>rules('bad|30|3|-1'));
 assert(createWorld('fixed|75|7|2').chunk(0,0).every(c=>!c.count || (c.hue===75 && c.sides===7)));
 const side=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+const landforms=new Set();
 const first=createWorld('Terra');
 const origin=first.chunk(0,0);
 for(let i=1;i<=40;i++) first.chunk(-i,i);
@@ -39,6 +40,8 @@ for(let n=0;n<40;n++){
       assert.equal(c.count,0);
     } else if(!c.home) {
       live++;
+      landforms.add(c.landform);
+      assert(Math.hypot(c.x-750,c.y-550)>=360);
       polygons+=c.count;
       assert(!seen.has(c.id));
       assert(c.count>=1 && c.count<=40);
@@ -73,9 +76,10 @@ for(let n=0;n<40;n++){
     }
   }
 }
+assert.equal(landforms.size,6);
 assert(localHue<farHue && localShape<farShape);
 assert(polygons/live<6 && dense/live<.01 && high>low);
 assert(touching/colorEdges<.08);
-assert(voids/(40*9*ROWS*COLS)>.7);
+assert(voids/(40*9*ROWS*COLS)>.83);
 console.log({live,dense,high,low,touching,colorEdges,average:polygons/live});
 console.log('40 worlds passed. Transit fraction',voids/(40*9*ROWS*COLS));

@@ -2,8 +2,9 @@
 
 [Play Planar](https://or13.github.io/planar/)
 
-Drag from the white origin or an existing graph point through neighboring
-diamonds. Click diamonds individually or use Tab and Enter for single steps.
+Drag from the selected white point or an existing junction in the stream.
+A dashed line previews the next connection. The temporary path disappears
+on release, leaving moving particles. Click or use Tab and Enter for single steps.
 Drag away from the graph to pan. Scroll to zoom. Undo removes the last edge.
 
 ## Capture and production
@@ -17,9 +18,16 @@ descending side count. Each group generates `polygon count × (1 + elevation)`
 units per second, where elevation is hue divided by the greater of 285 and
 the highest configured hue. On small screens choose Yield to see the panel.
 
+Right-click inside a loop to try to shorten it. The solver searches for
+inward shortcuts between transit sites while keeping the origin, junctions,
+shared boundaries and captured centers. A successful pull is one undo step.
+Some loops have no shorter local route.
+
 ## Terrain and visibility
 
-Warped ridgelines run across the terrain. The polygons follow elevation
+Six seeded profiles include curved ridges, crescents, forks, scalloped
+massifs, tapered slopes and eroded chains. Wider gaps and a resource-free
+starting area separate discoveries. The polygons follow elevation
 contours, thinning and fading as they approach dark valleys. A ridge has
 one hue and shape. A site normally holds 1–9 equal-sized polygons. Near
 the crest, a site has a 0.2% chance of holding 32–40.
@@ -45,10 +53,11 @@ Enclosed polygons retain a faint tint of their original color.
 
 Edge conductance decreases with length. The origin supplies pressure,
 open ends drain it, and junctions balance the incident flows with a small
-loss. White particles choose outgoing branches in proportion to flow
+loss. Bright particles choose outgoing branches in proportion to flow
 and burst at open ends. A separate circulation follows each closed
-cycle. Its speed depends on pressure and total resistance. The animation
-respects the system reduced-motion preference.
+cycle. Its speed depends on pressure and total resistance. A dense layer of fine particles drifts
+around the centerline, so every connection stays visible. Reduced motion
+freezes the particle field.
 
 ## Share a world
 

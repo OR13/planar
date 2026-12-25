@@ -140,17 +140,62 @@ function createWorld(seed) {
   function ridge(u,v) {
     return v+offset+1.5*Math.sin(u*.58+v*.19)+1.2*warpX(u/3,v/4)+.42*gradient(u,v);
   }
-  function slopeAt(range,row,u,v) {
-    const along=(u-range.mid)/range.length;
-    const breadth=range.width*(1+.26*warpY(u/2,v/3));
-    return Math.hypot(along,(ridge(u,v)-9*row)/breadth);
+  // The same seed and coordinate must describe both the site and
+  // every contour sample, including samples in neighboring chunks.
+  const spacing=19, separation=12;
+  function rangeAt(col,row) {
+    const id=siteKey(col,row);
+    if(ranges.has(id)) return ranges.get(id);
+    const rng=randomStream(seed+'range'+id);
+    const mid=spacing*col-9*randomStream(seed+'row'+row)();
+    const a=rng(), b=rng();
+    const kind=Math.floor(a*6);
+    const range={mid,row,kind,length:4.4+1.5*a,width:1.25+.62*b,
+      flip:rng()<.5?-1:1,skew:rng()*1.6-.8,phase:6.28*rng(),
+      color:color(.8*value(mid/18,row*.8)+.42*gradient(mid/10,row*.85)),
+      shape:shape(.68*value(row*.8+7,mid/19)+.32*gradient(row,mid/13))};
+    if(ranges.size>=256) ranges.delete(ranges.keys().next().value);
+    ranges.set(id,range);
+    return range;
+  }
+  function slopeAt(r,u,v) {
+    const x=(u-r.mid)*r.flip,y=ridge(u,v)-separation*r.row;
+    const breadth=r.width*(1+.26*warpY(u/2,v/3));
+    const t=x/r.length;
+    const rough=.21*warpX(u*1.3,v*1.3);
+    switch(r.kind) {
+      case 0: return Math.hypot(t,y/breadth);
+      case 1: { // crescent
+        const bow=(t*t-.35)*3*r.flip;
+        return Math.hypot(t,(y-bow)/(breadth*(1-.38*t)))+rough;
+      }
+      case 2: { // diverging ridgelines
+        const fork=Math.max(0,t+.26)*2.65;
+        return Math.hypot(t,Math.min(Math.abs(y-fork),Math.abs(y+fork*.8))/(breadth*.84))+rough;
+      }
+      case 3: { // scalloped massif
+        const a=Math.atan2(y,x);
+        return Math.hypot(x*.29,(y-r.skew*x*.4)*.32)/(1+.19*Math.cos(4*a+r.phase))+rough;
+      }
+      case 4: { // long taper and a shoulder
+        const main=Math.hypot(x/6.5,(y-r.skew*x*.5)/(breadth*(1-.48*t)));
+        return Math.min(main,Math.hypot((x+1.8)/2.2,(y-2.1)/1.75))+rough;
+      }
+      default: { // eroded chain
+        let d=Infinity;
+        for(let k=-1;k<=1;k++) {
+          const h=Math.sin(k*2+r.phase)*1.6;
+          d=Math.min(d,Math.hypot((x-k*3.9)/2.25,(y-h)/(breadth*1.32)));
+        }
+        return d+rough;
+      }
+    }
   }
   // Intersect the same scalar field used for elevation with a small
   // triangular mesh. Grid alignment keeps lines continuous across sites.
   function contours(c) {
     const [col,row]=c.center.split(',').map(Number);
-    const rng=randomStream(seed+'range'+c.center);
-    const range={mid:14*col-9*randomStream(seed+'row'+row)(),length:4.4+1.5*rng(),width:1.25+.62*rng()};
+    const range=rangeAt(col,row);
     const xs=c.poly.map(p=>p[0]),ys=c.poly.map(p=>p[1]);
     const stride=16;
     let previous=[],path='';
@@ -171,7 +216,7 @@ function createWorld(seed) {
       const line=[];
       for(let x=Math.floor(Math.min(...xs)/stride)*stride;x<=Math.max(...xs)+stride;x+=stride) {
         const dx=(x-750)/100,dy=(y-550)/100;
-        const z=slopeAt(range,row,cos*dx+sin*dy,cos*dy-sin*dx);
+        const z=slopeAt(range,cos*dx+sin*dy,cos*dy-sin*dx);
         const i=line.length;
         line.push({x,y,z});
         if(i && previous.length) {
@@ -186,28 +231,15 @@ function createWorld(seed) {
   function paint(site) {
     const home=site.id===ORIGIN;
     Object.assign(site,{home,bridge:!home,count:0,weight:0,fade:0,hue:0,sides:0});
-    if(home || Math.hypot(site.x-750,site.y-550)<150) return;
+    if(home || Math.hypot(site.x-750,site.y-550)<360) return;
     const x=site.x/100-7.5,y=site.y/100-5.5;
     const u=cos*x+sin*y, v=cos*y-sin*x;
     const f=ridge(u,v);
-    const row=Math.round(f/9);
-    const shift=9*randomStream(seed+'row'+row)();
-    const col=Math.round((u+shift)/14);
-    const center=siteKey(col,row);
-    let range=ranges.get(center);
-    if(!range) {
-      const rng=randomStream(seed+'range'+center);
-      const mid=14*col-shift;
-      range={mid,length:4.4+1.5*rng(),width:1.25+.62*rng(),
-        color:color(.8*value(mid/18,row*.8)+.42*gradient(mid/10,row*.85)),
-        shape:shape(.68*value(row*.8+7,mid/19)+.32*gradient(row,mid/13))};
-      if(ranges.size>=256) ranges.delete(ranges.keys().next().value);
-      ranges.set(center,range);
-    }
-    const along=(u-range.mid)/range.length;
-    const breadth=range.width*(1+.26*warpY(u/2,v/3));
-    const across=(f-9*row)/breadth;
-    const slope=Math.hypot(along,across);
+    const row=Math.round(f/separation);
+    const col=Math.round((u+9*randomStream(seed+'row'+row)())/spacing);
+    const center=siteKey(col,row), range=rangeAt(col,row);
+    const across=(f-separation*row)/range.width;
+    const slope=Math.max(0,slopeAt(range,u,v));
     if(slope>=1) return;
     site.bridge=false;
     const [hue,h]=range.color, [sides,s]=range.shape;
@@ -219,8 +251,9 @@ function createWorld(seed) {
     const count=rich?32+Math.floor(9*density()):Math.max(1,Math.round((5+4*density())*fade));
     const weight=Math.min(880,125*(count-4));
     const height=hue/Math.max(285,...config.hues);
-    const tangent=angle-Math.atan2(ridge(u+.15,v)-ridge(u-.15,v),ridge(u,v+.15)-ridge(u,v-.15));
-    Object.assign(site,{tangent,across,center,hue,height,sides,chance,tier,count,weight,fade,rich});
+    const tangent=angle-Math.atan2(slopeAt(range,u+.15,v)-slopeAt(range,u-.15,v),
+      slopeAt(range,u,v+.15)-slopeAt(range,u,v-.15));
+    Object.assign(site,{landform:range.kind,tangent,across,center,hue,height,sides,chance,tier,count,weight,fade,rich});
   }
   function chunk(col,row) {
     const key=siteKey(col,row);

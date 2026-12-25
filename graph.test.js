@@ -30,3 +30,25 @@ assert(loop.loops[0].flux>0);
 assert.equal(loop.nodes.get('a').out.length,2);
 assert(loop.nodes.get('d').p>loop.nodes.get('b').p);
 console.log('Loop capture, collection, pressure and circulation passed');
+
+const {faces,tighten}=require('./graph');
+const boundary=[['a','t'],['t','b'],['b','c'],['c','d'],['d','a'],['b','e']];
+const sites={...p,t:{x:50,y:-45},q:{x:50,y:-90}};
+for(const [id,pt] of Object.entries(sites)) {
+  pt.neighbors=boundary.filter(edge=>edge.includes(id)).flat().filter(v=>v!==id);
+}
+sites.a.neighbors.push('b');
+sites.b.neighbors.push('a');
+const inside={x:50,y:50};
+const shorter=tighten(sites,boundary,inside,'a',claimed);
+assert.equal(shorter.status,'changed');
+assert.equal(shorter.edges.length,5);
+assert(shorter.edges.some(([a,b])=>a==='b'&&b==='e'));
+assert.equal(faces(sites,shorter.edges).length,1);
+assert.equal(tighten(sites,shorter.edges,inside,'a',claimed).status,'tight');
+assert.equal(tighten(sites,boundary,{x:-1,y:90},'a',claimed).status,'outside');
+assert.equal(tighten(sites,[...boundary,['t','q']],inside,'a',claimed).status,'tight');
+const guarded=new Map([...claimed,['z',{x:50,y:-10}]]);
+assert.equal(tighten(sites,boundary,inside,'a',guarded).status,'tight');
+assert.equal(faces(sites,[...shorter.edges,['a','c']]).length,2);
+console.log('Enclosure tightening retained junctions and protected resources');
