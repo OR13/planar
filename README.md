@@ -14,7 +14,7 @@ pause the simulation. Camera controls never affect decisions.
 - Colored polygons on the fibers represent the captured patch. Black and white particles identify the network. Each tree supports 12 live links.
 - Feeding spreads smaller fibers through the patch. Cells darken as they run dry. Capture never replenishes a patch.
 - Every battle lane drains both sides. The moving white front pushes toward the weaker hub. Hubs cut off from home lose their supply.
-- Bars show reserves. Hover over a discovered patch to see the remaining amount. Open Menu for health, links and unmet needs.
+- The single white-versus-black bar shows the two networks’ relative reserves. Hover over a discovered patch to see the remaining amount. Open Menu for health, links and unmet needs.
 
 ## Factors and colors
 
@@ -37,7 +37,7 @@ viewer loads independent chunks while panning and uses sampled range
 markers at distant zoom levels. Each patch’s hub is the cell nearest
 its centroid. Both networks use the same noncrossing routes between
 hubs. The underlying graph stays planar while the rendered fibers
-wander and split. The camera follows expansion until you pan or zoom.
+wander and split. New branches and feeding roots extend progressively; contested fronts interpolate between simulation ticks. Existing particle paths retain their animation phase. The camera eases toward expanding territory without changing orientation until you pan or zoom.
 
 Six seeded profiles include curved ridges, crescents, forks, scalloped
 massifs, tapered slopes and eroded chains. Wider gaps and a resource-free

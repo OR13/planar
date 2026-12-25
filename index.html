@@ -9,16 +9,15 @@
 <body>
 <header>
 <h1><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 24 15 4 28 24Z M4 24 17 17 15 4 M17 17 28 24" stroke="currentColor" stroke-width="1.7" fill="none"/><circle cx="4" cy="24" r="3.5"/><circle cx="15" cy="4" r="3.5"/><circle cx="28" cy="24" r="3.5"/><circle cx="17" cy="17" r="3"/></svg>Planar</h1>
-<section id="status" aria-label="AI networks">
-<div class="team white" id="team0"><strong>White</strong><span></span><div class="bar"><i></i></div></div>
-<output id="lanes"></output>
-<div class="team black" id="team1"><strong>Black</strong><span></span><div class="bar"><i></i></div></div>
+<section id="status" aria-label="White versus Black reserves" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+<span class="balance-track" aria-hidden="true"><span id="balance-white"></span></span>
+<output id="lanes" class="sr-only"></output>
 </section>
 <nav><button id="pause">Pause</button><button id="speed" title="Simulation speed">1×</button><button id="newSeed">New seed</button><button id="help">Menu</button></nav>
 </header>
 <div id="play"><main>
 <svg id="map" aria-label="AI network battle" role="group" tabindex="0">
-<g id="arena"><g id="wild"></g><g id="terrain"></g><g id="network"><g id="roots"></g><g id="trees"></g><g id="fronts"></g><g id="hubs"></g></g></g>
+<defs id="growthClips"></defs><g id="arena"><g id="wild"></g><g id="terrain"></g><g id="network"><g id="roots"></g><g id="trees"></g><g id="fronts"></g><g id="hubs"></g></g></g>
 </svg>
 <output id="inspect"></output>
 <div id="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="center" aria-label="Fit battlefield">◎</button><button id="zoomOut" aria-label="Zoom out">−</button><output id="level"></output></div>
@@ -42,7 +41,7 @@
 <p>White and Black grow from diamond-shaped homes. Each mold can support 12 live links. New fibers spread through a patch as it feeds. Dark cells are spent, even after a takeover.</p>
 <p>Colored polygons track each captured resource. Black and white particles carry supplies. Where the molds meet, both spend reserves to push the front toward the enemy hub.</p>
 <p>Colors are numbered 1–24 in 15° bands starting at red. Each side attacks with its polygon’s side count. A shared factor with the opposing color adds 0.45 strength. Exact divisibility adds 1.05 instead. For example, a triangle can overpower color 12 with a full bonus. Hover over a lane to compare both attacks.</p>
-<p>Unmet shape and color needs weaken the network. Capture the opposing home or outlast its health to win. Bars show reserves.</p>
+<p>Unmet shape and color needs weaken the network. Capture the opposing home or outlast its health to win. The single black-and-white bar shows relative reserves.</p>
 <p>Drag to pan, scroll or pinch to zoom, and press ◎ to fit the battle. Space pauses the simulation. Restart replays the same seed.</p>
 <h3>World seed</h3>
 <p>Enter a name and press Return. Copy the URL to share the battle. For custom rules, try</p>

@@ -1,13 +1,68 @@
 const $ = selector => document.querySelector(selector);
 const map = $('#map'), input = $('#seed');
 let cells,links,seed,scale,cx,cy,drag,home,initialScale,game,world;
-let following=true;
-let paused=false,speed=1,elapsed=0,lastTick=0,signature='';
+let following=true,portrait=false;
+const cameraView={};
+let paused=false,speed=1,elapsed=0,lastTick=0,signature='',balanceShare=.5;
 const names=['White','Black'];
 // Keep deterministic game ticks, but give the spectator three times longer
 // to watch an engagement. Speed controls still multiply this cadence.
 const TICK_MS=1500;
 const menu=$('dialog');
+const svgNS='http://www.w3.org/2000/svg';
+const svgNode=tag=>document.createElementNS(svgNS,tag);
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const animations=new Map(),treeViews=new Map(),frontViews=new Map();
+let presentationTime=0,lastFrame=performance.now(),clipId=0;
+// The simulation advances in fixed ticks. Only the presentation clock
+// interpolates, respecting pause, menu, tab visibility and speed.
+function animateView(key,duration,update,finish=()=>{},delay=0) {
+  if(reducedMotion.matches) {update(1);finish();return;}
+  animations.set(key,{start:presentationTime+delay,duration,update,finish});
+  update(0);
+}
+function advancePresentation(now) {
+  const delta=Math.min(50,Math.max(0,now-lastFrame));
+  lastFrame=now;
+  if(!paused&&!menu.open&&!document.hidden) {
+    presentationTime+=delta*speed;
+    for(const [key,a] of animations) {
+      const t=Math.max(0,Math.min(1,(presentationTime-a.start)/a.duration));
+      a.update(t*t*(3-2*t));
+      if(t===1) {animations.delete(key);a.finish();}
+    }
+  }
+  requestAnimationFrame(advancePresentation);
+}
+requestAnimationFrame(advancePresentation);
+function settlePresentation() {
+  for(const [key,a] of animations) {animations.delete(key);a.update(1);a.finish();}
+}
+function clipAlong(el,a,b,padding=160) {
+  const len=Math.hypot(b.x-a.x,b.y-a.y),id='growth-'+(++clipId);
+  const clip=svgNode('clipPath'),rect=svgNode('rect');
+  clip.id=id;clip.setAttribute('clipPathUnits','userSpaceOnUse');
+  rect.setAttribute('x',-padding);rect.setAttribute('y',-padding);
+  rect.setAttribute('height',padding*2);
+  rect.setAttribute('transform','translate('+a.x+' '+a.y+') rotate('+Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI+')');
+  clip.append(rect);$('#growthClips').append(clip);el.setAttribute('clip-path','url(#'+id+')');
+  const set=p=>rect.setAttribute('width',p<=0?0:padding+len*p+(p>=1?padding:0));
+  set(0);
+  return {rect,set,dispose(){el.removeAttribute('clip-path');clip.remove();}};
+}
+function grow(el,a,b,duration,delay=0) {
+  const clip=clipAlong(el,a,b,220);
+  el.growthClip=clip;
+  animateView(el,duration,clip.set,()=>{clip.dispose();delete el.growthClip;},delay);
+}
+function retire(el,cleanup=()=>{}) {
+  // Keep the previously drawn portion while its particles fade. Never
+  // restart all the other links just because one branch was pruned.
+  animateView(el,300,t=>el.style.opacity=1-t,()=>{
+    el.growthClip?.dispose();cleanup();el.remove();
+  });
+}
+
 let context, sound, enabled=true, suspendTimer;
 function updateScore() {
   if(sound) sound.update(scoreGraph(cells,links,home));
@@ -149,6 +204,8 @@ function load(name) {
   game=createBattle(world,seed);
   cells=game.points; home=game.teams[0].base.id;
   drag=null;inspected=null;signature='';elapsed=0;paused=false;
+  animations.clear();treeViews.clear();frontViews.clear();presentationTime=0;
+  $('#growthClips').replaceChildren();$('#trees').replaceChildren();balanceShare=.5;
   $('#roots').replaceChildren();$('#lanes').title='';
   $('#hubs').replaceChildren();$('#fronts').replaceChildren();
   $('#inspect').textContent='';
@@ -158,29 +215,45 @@ function load(name) {
   game.step();
   center();render();pauseClock();
 }
-function center() {
-  following=true;
+function fittedView(keepOrientation=false) {
   const points=game.sites.filter(s=>s.owner).flatMap(s=>s.members);
   const xs=points.map(c=>c.x),ys=points.map(c=>c.y);
   const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
-  cx=x+w/2;cy=y+h/2;
-  const portrait=(map.clientHeight>map.clientWidth)!==(h>w);
-  $('#arena').setAttribute('transform',portrait?`rotate(90 ${cx} ${cy})`:'');
-  scale=initialScale=Math.min(map.clientWidth/((portrait?h:w)+1350),map.clientHeight/((portrait?w:h)+1350));
-  view();
+  const rotated=keepOrientation?portrait:(map.clientHeight>map.clientWidth)!==(h>w);
+  return {cx:x+w/2,cy:y+h/2,portrait:rotated,
+    scale:Math.min(map.clientWidth/((rotated?h:w)+1350),map.clientHeight/((rotated?w:h)+1350))};
 }
-function view() {
+function setCamera(target,loadTerrain=true) {
+  cx=target.cx;cy=target.cy;scale=target.scale;portrait=target.portrait;
+  $('#arena').setAttribute('transform',portrait?`rotate(90 ${cx} ${cy})`:'');
+  view(loadTerrain);
+}
+function center() {
+  following=true;animations.delete(cameraView);
+  const target=fittedView();
+  initialScale=target.scale;setCamera(target);
+}
+function followGrowth() {
+  const from={cx,cy,scale,portrait},target=fittedView(true);
+  // Avoid snapping or rotating the whole field when a new colony tip
+  // extends beyond the view. Manual Fit still takes effect immediately.
+  animateView(cameraView,TICK_MS*.82,t=>setCamera({
+    cx:from.cx+(target.cx-from.cx)*t,cy:from.cy+(target.cy-from.cy)*t,
+    scale:from.scale+(target.scale-from.scale)*t,portrait:target.portrait
+  },false),()=>{initialScale=target.scale;setCamera(target);});
+}
+function view(loadTerrain=true) {
   const w=map.clientWidth/scale,h=map.clientHeight/scale;
   map.setAttribute('viewBox',`${cx-w/2} ${cy-h/2} ${w} ${h}`);
   $('#level').textContent=Number((100*scale/initialScale).toPrecision(3))+'%';
   map.style.setProperty('--unit',Math.max(.65,Math.min(14,1/scale)));
-  stream();
+  if(loadTerrain) stream();
 }
 function zoom(factor,x=0,y=0) {
   if(drag||!(factor>0)) return;
   const old=scale,next=old*factor;
   if(!Number.isFinite(next)||!Number.isFinite(map.clientWidth/next)||cx+1/next===cx) return;
-  following=false;scale=next;
+  following=false;animations.delete(cameraView);scale=next;
   cx+=x*(1/old-1/scale);cy+=y*(1/old-1/scale);view();
 }
 let terrainKey='';
@@ -231,15 +304,15 @@ function tint(t) {return t?t.i?'black':'white':'neutral';}
 
 // Endpoints remain the exact graph sites. Bundles wander around a
 // shared centerline, with finer filaments splitting and rejoining it.
-function fibers(a,b,resource,key,group=null) {
+function fibers(a,b,resource,key,straight=false) {
   const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
-  if(len<1) {group?.replaceChildren();return '';}
+  if(len<1) return '';
   const nx=-dy/len,ny=dx/len,rand=randomStream(key);
   const span=Math.min(86,len*.09);
   const segments=Math.max(3,Math.ceil(len/165));
   const bend=(rand()-.5)*span*1.9,phase=rand()*6;
   function at(t,fuzz=0) {
-    const offset=Math.sin(t*Math.PI)*(bend+span*.32*Math.sin(9*t+phase)+fuzz);
+    const offset=Math.sin(t*Math.PI)*((straight?0:bend+span*.32*Math.sin(9*t+phase))+fuzz);
     return [round(a.x+t*dx+nx*offset),round(a.y+t*dy+ny*offset)];
   }
   function strand(fuzz) {
@@ -260,15 +333,57 @@ function fibers(a,b,resource,key,group=null) {
   }
   const layers=[['web',web],['vein',trunk],['cargo',shapes],['mist',Array.from({length:3},()=>strand(span*1.1)).join('')],
     ['mist slow',Array.from({length:3},()=>strand(span*1.4)).join('')],['rim',trunk],['flow',trunk]];
-  // Keep the animations running as the front advances.
-  if(group?.children.length) {
-    layers.forEach(([,d],i)=>group.children[i].setAttribute('d',d));
-    return;
-  }
   const color=`fill="hsl(${resource.hue} 93% 62%)"`;
-  const markup=layers.map(([cls,d])=>`<path class="${cls}" ${cls==='cargo'?color:''} d="${d}"/>`).join('');
-  if(group) group.innerHTML=markup;
-  return markup;
+  return layers.map(([cls,d])=>`<path class="${cls}" ${cls==='cargo'?color:''} d="${d}"/>`).join('');
+}
+// Stable per-link groups prevent the animation phase from resetting each
+// time a different edge is created, captured or pruned.
+function syncTrees() {
+  const wanted=new Set();
+  for(const t of game.teams) for(const [i,j] of t.edges) {
+    const key=t.i+':'+i+'/'+j;wanted.add(key);
+    if(treeViews.has(key)) continue;
+    const el=svgNode('g');el.setAttribute('class',tint(t));el.dataset.tree=key;
+    const a=cells[i],b=cells[j];el.innerHTML=fibers(a,b,b,i+'/'+j);
+    $('#trees').append(el);treeViews.set(key,el);
+    grow(el,a,b,TICK_MS*.9);
+  }
+  for(const [key,el] of treeViews) if(!wanted.has(key)) {
+    treeViews.delete(key);retire(el);
+  }
+}
+function syncFronts() {
+  const wanted=new Set();
+  for(const lane of game.lanes) {
+    const a=lane.a.hub,b=lane.b.hub,key=a.id+'/'+b.id;wanted.add(key);
+    let view=frontViews.get(key);
+    if(!view) {
+      const el=svgNode('g');el.dataset.lane=key;
+      el.innerHTML='<g class="white"></g><g class="black"></g><g class="clash"><circle class="pulse"/><circle class="spark"/></g>';
+      $('#fronts').append(el);
+      el.children[0].innerHTML=fibers(a,b,a,key+'0',true);
+      el.children[1].innerHTML=fibers(b,a,b,key+'1',true);
+      const clips=[clipAlong(el.children[0],a,b),clipAlong(el.children[1],b,a)];
+      view={el,clips,pos:lane.pos,target:lane.pos,growth:0};
+      view.draw=pos=>{
+        view.pos=pos;clips[0].set(pos*view.growth);clips[1].set((1-pos)*view.growth);
+        el.lastElementChild.style.opacity=view.growth**3;
+        el.lastElementChild.setAttribute('transform','translate('+(a.x+(b.x-a.x)*pos)+' '+(a.y+(b.y-a.y)*pos)+')');
+      };
+      frontViews.set(key,view);
+      view.draw(lane.pos);
+      // A newly created contested edge grows into view, rather than
+      // replacing existing supply lines with a sudden full-length path.
+      animateView(el,TICK_MS*.85,t=>{view.growth=t;view.draw(view.pos);});
+    } else if(view.target!==lane.pos) {
+      const start=view.pos;view.target=lane.pos;
+      animateView(view,TICK_MS*.9,t=>view.draw(start+(view.target-start)*t));
+    }
+  }
+  for(const [key,view] of frontViews) if(!wanted.has(key)) {
+    frontViews.delete(key);animations.delete(view);
+    retire(view.el,()=>view.clips.forEach(c=>c.dispose()));
+  }
 }
 // Harvesting leaves a fine branching trace, separate from live supply
 // links. Extend the nearest older filament toward each newly spent cell.
@@ -278,8 +393,14 @@ function mycelium(s,owner) {
     $('#roots').append(s.root);
     s.reach=1;
   }
-  s.root.setAttribute('class',owner+(s.left?'':' dry'));
+  const dry=!s.left;
+  s.root.setAttribute('class',owner+(dry?' dry':''));
+  if(dry&&!s.wasDry) {
+    animateView(s.root,TICK_MS*.7,t=>s.root.style.opacity=1-.73*t,()=>s.root.style.removeProperty('opacity'));
+  }
+  s.wasDry=dry;
   const reach=Math.min(s.cells.length,1+s.spent);
+  const begin=s.reach,batch=Math.max(1,reach-begin);
   for(;s.reach<reach;s.reach++) {
     const b=s.cells[s.reach];
     const a=s.cells.slice(0,s.reach).reduce((p,q)=>distance(p,b)<distance(q,b)?p:q);
@@ -291,7 +412,10 @@ function mycelium(s,owner) {
       const bud=b.poly[Math.floor(rand()*b.poly.length)];
       d+='Q'+(b.x+rand()*28-14)+','+(b.y+rand()*28-14)+' '+bud.join(',');
     }
-    s.root.insertAdjacentHTML('beforeend',`<path class="lace" d="${d}"/><path class="sap" d="${d}"/>`);
+    const el=svgNode('g');el.dataset.root=b.id;
+    el.innerHTML=`<path class="lace" d="${d}"/><path class="sap" d="${d}"/>`;
+    s.root.append(el);
+    grow(el,a,b,TICK_MS*.72,(s.reach-begin)/batch*TICK_MS*.2);
   }
 }
 function render() {
@@ -306,21 +430,21 @@ function render() {
         const p=new DOMPoint(s.hub.x,s.hub.y).matrixTransform(matrix);
         return Math.abs(p.x-cx)*scale>map.clientWidth/2-20||Math.abs(p.y-cy)*scale>map.clientHeight/2-20;
       });
-      if(outside) center();
+      if(outside) followGrowth();
     }
     links=game.teams.flatMap(t=>t.edges);
     updateScore();
-    $('#trees').innerHTML=game.teams.map(t=>`<g class="${tint(t)}">${t.edges.map(([i,j])=>{
-      const a=cells[i],b=cells[j];
-      return fibers(a,b,b,i+'/'+j);
-    }).join('')}</g>`).join('');
+    syncTrees();
   }
-  for(const t of game.teams) {
-    const el=$('#team'+t.i);
-    el.querySelector('span').textContent=t.held.length+(t.held.length===1?' patch':' patches');
-    el.querySelector('i').style.transform='scaleX('+t.stock/100+')';
-    el.title=Math.round(t.stock)+' reserve · '+Math.round(t.health)+'% health · '+t.needs.length+' unmet needs';
-  }
+  const [white,black]=game.teams;
+  const total=white.stock+black.stock;
+  const share=game.winner?(game.winner.i===0?1:0):total?white.stock/total:.5;
+  const bar=$('#balance-white'),start=balanceShare;
+  animateView(bar,TICK_MS*.55,t=>{
+    balanceShare=start+(share-start)*t;bar.style.width=(100*balanceShare)+'%';
+  });
+  $('#status').setAttribute('aria-valuenow',Math.round(100*share));
+  $('#status').setAttribute('aria-valuetext',game.winner?names[game.winner.i]+' wins':`White ${Math.round(white.stock)} reserves; Black ${Math.round(black.stock)} reserves`);
   $('#lanes').textContent=game.winner?names[game.winner.i]+' wins':game.lanes.length?game.lanes.length+(game.lanes.length===1?' lane':' lanes'):'Expanding';
   sound?.tension(Math.min(1,game.lanes.length/10));
   if(game.winner) {
@@ -338,8 +462,14 @@ function render() {
     const owner=tint(s.owner),el=$('#terrain').children[i];
     if(s.spent) mycelium(s,owner);
     if(s.previousSpent!==s.spent) {
+      const start=s.previousSpent??0;
       s.previousSpent=s.spent;
-      for(let j=0;j<s.spent;j++) el.children[j].classList.add('spent');
+      for(let j=start;j<s.spent;j++) {
+        const cell=el.children[j];cell.classList.add('spent');
+        animateView(cell,TICK_MS*.7,t=>{
+          cell.style.opacity=1-.87*t;
+        },()=>cell.style.removeProperty('opacity'));
+      }
     }
     if(el.getAttribute('class')!==owner) {
       el.setAttribute('class',owner);
@@ -354,25 +484,8 @@ function render() {
       $('#hubs').insertBefore(g,$('#hubs').children[i]??null);
     }
   });
-  const group=$('#fronts');
-  const used=new Set();
-  for(const lane of game.lanes) {
-    const a=lane.a.hub,b=lane.b.hub;
-    const key=a.id+'/'+b.id;
-    let el=group.querySelector('[data-lane="'+key+'"]');
-    if(!el) {
-      el=document.createElementNS('http://www.w3.org/2000/svg','g');
-      el.dataset.lane=key;
-      el.innerHTML='<g class="white"></g><g class="black"></g><g class="clash"><circle class="pulse"/><circle class="spark"/></g>';
-      group.append(el);
-    }
-    used.add(el);
-    const x=a.x+(b.x-a.x)*lane.pos,y=a.y+(b.y-a.y)*lane.pos;
-    fibers(a,{x,y},a,key+'0',el.children[0]);
-    fibers(b,{x,y},b,key+'1',el.children[1]);
-    el.lastElementChild.style.transform='translate('+x+'px,'+y+'px)';
-  }
-  for(const el of [...group.children]) if(!used.has(el)) el.remove();
+  syncFronts();
+  if(game.winner) settlePresentation();
   $('#score').textContent=(game.winner?names[game.winner.i]+' wins · '+game.reason+' · ':'')+game.captures+' captures · '+Math.floor(game.tick*TICK_MS/1000)+' seconds';
   $('#stats').textContent=game.teams.map(t=>names[t.i]+' · '+Math.round(t.stock)+' reserve · '+Math.round(t.health)+'% health · '+t.edges.length+'/12 links · '+t.needs.length+' unmet').join('\n');
   inspect();
@@ -432,7 +545,7 @@ map.onpointermove=e=>{
     if(inspected!==index) {inspected=index;inspect();}
     return;
   }
-  following=false;
+  following=false;animations.delete(cameraView);
   cx=drag.cx-(e.clientX-drag.x)/scale;
   cy=drag.cy-(e.clientY-drag.y)/scale;
   view();
