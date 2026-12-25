@@ -75,11 +75,11 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 #map {background:#030507}
 .zone {fill:hsl(var(--h) 38% 12%);stroke:#030507;stroke-width:2}
 .glyphs {fill:hsl(var(--h) 85% 63%);transition:fill .3s}
-.claimed .zone {fill:#010203;stroke:#24282e}
+.claimed .zone {fill:#030507;stroke:none}
 .claimed .glyphs {fill:hsl(var(--h) 17% 16%)}
 #level {display:block;font:10px/24px var(--mono);text-align:center;color:var(--ink);background:var(--paper);border-top:1px solid var(--line)}
 @media(min-width:851px) {#info{width:auto;min-width:32%} #score{width:auto}}
 #network {stroke:#fff;stroke-width:2.5;stroke-linecap:round}
-#network,#nodes {filter:drop-shadow(0 0 2px black) drop-shadow(0 0 4px #ffffff80)}
 #preview {stroke-width:1.5}
-.target:focus-visible .zone {stroke:white}
+.target:focus-visible:not(.claimed) .zone {stroke:white}
+.claimed:focus-visible .glyphs {fill:#888}

@@ -14,6 +14,13 @@ for(let n=0;n<40;n++) {
   const cells=generate(seed,n%5);
   assert(cells[82].home && cells[82].neighbors.length>=3);
   assert(cells.some(c=>c.empty));
+  assert(cells.filter(c=>c.reachable && c.layer===0).length>=60);
+  for(const c of cells) {
+    assert(c.poly.length>=3);
+    for(const n of c.neighbors) {
+      assert(Math.hypot(c.x-cells[n].x,c.y-cells[n].y)>=51.999);
+    }
+  }
   for(const c of cells){
     if(c.empty) {
       assert.equal(c.count,0);

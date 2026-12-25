@@ -63,22 +63,31 @@ function glyphs(c) {
     const len=Math.hypot(u-x,v-y);
     return [x,y,(u-x)/len,(v-y)/len];
   });
-  let step=Math.sqrt(area/c.count), slots=[];
+  const rotation=rand()*Math.PI/3;
+  const cos=Math.cos(rotation), sin=Math.sin(rotation);
+  const extent=Math.max(...c.poly.map(([x,y])=>Math.hypot(x-c.x,y-c.y)));
+  let step=Math.sqrt(area/c.count), slots=[], r;
   while(slots.length<c.count) {
     step*=.94;
     slots=[];
-    const n=Math.ceil(140/step);
+    const n=Math.ceil(extent/(.866*step))+1;
+    r=step*.35;
     for(let j=-n;j<=n;j++) for(let i=-n;i<=n;i++) {
-      const x=c.x+step*(i+(j%2)*.5+.1*(rand()-.5));
-      const y=c.y+step*(j*.866+.1*(rand()-.5));
-      const r=step*(.29+rand()*.11);
+      const a=i+(j%2)*.5+.19*(rand()-.5);
+      const b=j*.866+.19*(rand()-.5);
+      const x=c.x+step*(a*cos-b*sin);
+      const y=c.y+step*(a*sin+b*cos);
       if(Math.hypot(x-c.x,y-c.y)<r+5) continue;
       if(bounds.every(([a,b,u,v])=>u*(y-b)-v*(x-a)>r+1))
-        slots.push({x,y,r,order:rand()});
+        slots.push({x,y,order:rand()});
     }
   }
-  return slots.sort((a,b)=>a.order-b.order).slice(0,c.count).map(({x,y,r})=>
-    'M'+points.map(([a,b])=>[(x+a*r).toFixed(2),(y+b*r).toFixed(2)]).join('L')+'Z'
+  // Repeat one relative outline so rounding never changes its size.
+  const outline=points.slice(1).map(([a,b],i)=>
+    [(a-points[i][0])*r,(b-points[i][1])*r].map(v=>v.toFixed(3)).join(',')
+  ).join(' ');
+  return slots.sort((a,b)=>a.order-b.order).slice(0,c.count).map(({x,y})=>
+    'M'+(x+points[0][0]*r).toFixed(2)+','+(y+points[0][1]*r).toFixed(2)+'l'+outline+'Z'
   ).join('');
 }
 
@@ -178,9 +187,9 @@ function render() {
     el.setAttribute('aria-disabled',String(!mine&&!target));
     el.setAttribute('aria-pressed',String(mine));
     if(!mine&&!target) return '';
-    const radius=current?8:target?7:4;
-    const fill=target?'black':'white';
-    return `<circle cx="${c.x}" cy="${c.y}" r="${radius}" fill="${fill}" stroke="white" stroke-width="${target?2.5:1}"/>`;
+    const radius=current?8:target?10:4;
+    const fill=target?'url(#candidate)':'white';
+    return `<circle cx="${c.x}" cy="${c.y}" r="${radius}" fill="${fill}" stroke="white" stroke-width="${target?1.6:1}"/>`;
   }).join('');
   $('#undo').disabled=!links.length;
   $('#score').textContent=`${owned.size} / ${total} cells · ${links.length} edges`;

@@ -9,7 +9,12 @@ or use the on-screen controls. Undo removes the last edge.
 
 ## Terrain and visibility
 
-Each populated cell has 8–40 regular polygons. Its count sets its weight
+Seeded displacement bends the site layout, while a minimum separation
+keeps neighboring centers distinct. Warped noise creates irregular voids.
+The generator retries the void pattern up to 16 times if fewer than
+60 cells can be reached from the starting point.
+
+Each populated cell has 8–40 identical regular polygons. Its count sets its weight
 in a power diagram (weighted Voronoi). Site distance is squared distance
 minus `55 × (count − 24)`. Higher counts push boundaries outward.
 The black origin and empty space have zero weight. Empty sites cannot
@@ -22,7 +27,8 @@ Only cells connected to the origin count toward the total.
 
 The fog fades with distance from the nearest point on the controlled graph.
 Extending a branch reveals terrain and undoing it restores the fog.
-Claimed polygons retain a faint tint of their original color.
+Claimed cells lose their borders. Their polygons retain a faint tint
+of their original color. Candidate rings glow inward around black centers.
 
 ## Share a world
 

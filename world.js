@@ -46,16 +46,38 @@ function field(seed, gradient = false) {
 
 const MAX_RING=4;
 
-// Power diagram. Every point is within 105 units of its grid site's
-// position. With the bounded weights below, sites more than 3 grid
-// columns or rows away cannot cut this cell.
+// Displace sites by up to 70 units. Keep room for every future site
+// at its original center, so even the fallback obeys minimum spacing.
+function position(i,j,grid,warpX,warpY,rand) {
+  const cx=100*i+50, cy=100*j+50;
+  if(i===7 && j===5) return [cx,cy];
+  const dx=warpX(i/3,j/3)*54, dy=warpY(i/3,j/3)*54;
+  for(let k=0;k<24;k++) {
+    const a=rand()*2*Math.PI, r=60*Math.sqrt(rand());
+    const x=cx+dx+r*Math.cos(a), y=cy+dy+r*Math.sin(a);
+    if(Math.hypot(x-cx,y-cy)>70) continue;
+    let clear=true;
+    for(let u=i-2;u<=i+2 && clear;u++) for(let v=j-2;v<=j+2;v++) {
+      if(u===i && v===j) continue;
+      const q=grid.get(u+100*v);
+      const distance=q?Math.hypot(x-q.x,y-q.y):Math.hypot(x-100*u-50,y-100*v-50);
+      if(distance<(q?59:52)) {clear=false;break;}
+    }
+    if(clear) return [x,y];
+  }
+  return [cx,cy];
+}
+
+// A site lies within 70 units of its grid center. Including the power
+// weights, no point in a cell is farther than 148 units from its site.
+// Search the surrounding five rows and columns, including the buffer.
 function partition(p,grid) {
   const nearby=[];
-  for(let i=p.i-3;i<=p.i+3;i++) for(let j=p.j-3;j<=p.j+3;j++) {
+  for(let i=p.i-5;i<=p.i+5;i++) for(let j=p.j-5;j<=p.j+5;j++) {
     const q=grid.get(i+100*j);
-    if(q && q!==p) nearby.push(q);
+    if(q && q!==p && (p.x-q.x)**2+(p.y-q.y)**2<300**2) nearby.push(q);
   }
-  let poly=[[-120,-120],[120,-120],[120,120],[-120,120]].map(([x,y])=>[x+p.x,y+p.y]);
+  let poly=[[-160,-160],[160,-160],[160,160],[-160,160]].map(([x,y])=>[x+p.x,y+p.y]);
   for(const q of nearby) {
     const dx=q.x-p.x, dy=q.y-p.y;
     const side=([x,y])=>dx*(x-(p.x+q.x)/2)+dy*(y-(p.y+q.y)/2)+(q.weight-p.weight)/2;
@@ -79,7 +101,7 @@ function partition(p,grid) {
   });
 }
 
-function generate(seed,ring=0) {
+function generate(seed,ring=0,attempt=0) {
   const config = rules(seed);
   const random = randomStream(seed);
   const value = field(seed+'v'), gradient = field(seed+'g',true);
@@ -97,23 +119,27 @@ function generate(seed,ring=0) {
   }
   const color = sampler(config.hues,random()), shape = sampler(config.sides,random());
   const cells=[], grid=new Map();
-  const voids=field(seed+'void');
-  // Inner rings always consume the same random sequence. Two extra
+  const voids=field(seed+'void'+(attempt||''));
+  const warpX=field(seed+'west'), warpY=field(seed+'north');
+  const channels=field(seed+'channels',true);
+  // Inner rings always consume the same random sequence. Three extra
   // rings supply guard sites whose IDs are never exposed to gameplay.
-  for(let layer=0;layer<=ring+2;layer++) {
+  for(let layer=0;layer<=ring+3;layer++) {
     const m=2*layer;
     for(let j=-m;j<11+m;j++) for(let i=-m;i<15+m;i++) {
       if(layer && i>=2-m && j>=2-m && i<13+m && j<9+m) continue;
       const id=layer<=ring?cells.length:undefined, home=i===7 && j===5;
-      const x=i+.5+(home?0:(random()-.5)*.48);
-      const y=j+.5+(home?0:(random()-.5)*.48);
+      const [px,py]=position(i,j,grid,warpX,warpY,randomStream(seed+'site'+i+','+j));
+      const x=px/100,y=py/100;
       const u=x/4, v=y/4;
       const [hue,h] = color(.48*value(u,v)+.45*gradient(u*1.7,v*1.7)+.08*random());
       const [sides,s] = shape(.42*value(v+7,u)+.4*gradient(v,u+9)+.08*random());
       const chance=h*s;
       const tier=chance<.0005?'Mythic':chance<.0015?'Epic':chance<.004?'Rare':chance<.009?'Uncommon':'Common';
       const density=randomStream(seed+'@'+i+','+j);
-      const empty=Math.hypot(i-7,j-5)>1.5 && voids(x/2.6,y/2.6)+density()*.7>.81;
+      const coast=voids(x/2.9+.7*warpX(x/2,y/2),y/2.9+.7*warpY(x/2,y/2));
+      const erosion=channels(x/1.65,y/1.65);
+      const empty=Math.hypot(x-7.5,y-5.5)>1.55 && coast+.78*erosion+.55*(density()-.5)>.16;
       const count=empty||home?0:8+Math.floor(density()*33);
       const weight=home||empty?0:(count-24)*55;
       const site={id,i,j,x:x*100,y:y*100,home,hue,sides,chance,tier,count,weight,empty,layer};
@@ -122,6 +148,13 @@ function generate(seed,ring=0) {
     }
   }
   for(const p of cells) partition(p,grid);
+  // Always judge the same opening region, even when generating outer
+  // rings. Reroll only the void field if the origin is boxed in.
+  const opening=new Set([82]);
+  for(const id of opening) for(const n of cells[id].neighbors) {
+    if(cells[n].layer===0) opening.add(n);
+  }
+  if(opening.size<60 && attempt<16) return generate(seed,ring,attempt+1);
   // Mark disconnected islands as inaccessible until a route opens.
   const reachable=new Set([82]);
   for(const id of reachable) for(const n of cells[id].neighbors) reachable.add(n);
