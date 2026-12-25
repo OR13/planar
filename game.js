@@ -1,11 +1,11 @@
 const $ = selector => document.querySelector(selector);
 const map = $('#map'), input = $('#seed');
 let cells, owned, links, selected, seed, scale, cx, cy, drag;
-const home=ORIGIN;
+let home=ORIGIN;
 const menu=$('dialog');
 let context, sound, enabled=true, suspendTimer;
 function updateScore() {
-  if(sound) sound.update(scoreGraph(cells,links));
+  if(sound) sound.update(scoreGraph(cells,links,home));
 }
 function mix() {
   if(!sound) return;
@@ -54,7 +54,7 @@ $('#key').onchange=e=>sound?.tune(e.target.value);
 $('#volume').oninput=mix;
 document.addEventListener('visibilitychange',mix);
 let initialScale, world, visible=[], frameKey, radius, steps;
-const particles=particleFlow($('#particles'),home);
+const particles=particleFlow($('#particles'));
 const captured=new Map(), historyOfMoves=[], edits=[];
 const startingPath=40;
 let capacity, built, pathRate, lastCredit, draftCost=0;
@@ -186,8 +186,9 @@ function cluster(c) {
 }
 
 function describe(c) {
-  if(c.bridge) return owned.has(c.id)?'Network point':'Transit diamond';
-  return c.home?'Origin':`Elevation ${Math.round(c.height*100)} · ${c.count} × ${c.sides} sides · ${c.tier} · ${(100*c.chance).toPrecision(2)}%`;
+  if(c.id===home) return 'Origin';
+  if(!c.count) return owned.has(c.id)?'Network point':'Transit diamond';
+  return `Elevation ${Math.round(c.height*100)} · ${c.count} × ${c.sides} sides · ${c.tier} · ${(100*c.chance).toPrecision(2)}%`;
 }
 // Keep the graph separate from the terrain cache. Only chunks that
 // intersect the local view and its light sources need polygon paths.
@@ -305,6 +306,7 @@ function load(name) {
   const url=new URL(location.href);
   url.searchParams.set('seed',seed);
   history.replaceState(null,'',url);
+  home=ORIGIN;
   links=[];
   captured.clear();
   historyOfMoves.length=0;
@@ -319,7 +321,7 @@ function load(name) {
   $('#terrain').replaceChildren();
   cells=Object.fromEntries(world.chunk(0,0).map(c=>[c.id,c]));
   owned=new Set([home]);
-  particles.update(cells,links,[]);
+  particles.update(cells,links,[],home);
   frameKey=null;
   updateScore();
   selected=home;
@@ -339,7 +341,7 @@ function render() {
   const bins=loopBins(cells,links,captured);
   inventory(bins);
   owned=new Set([home,...links.flat()]);
-  particles.update(cells,links,bins);
+  particles.update(cells,links,bins,home);
   updateScore();
   stream(true);
 }
@@ -349,6 +351,15 @@ function draw() {
   for(const c of visible) {
     const mine=owned.has(c.id), next=steps.has(c.id);
     const el=elements.get(c.id);
+    if(!c.count) {
+      el.classList.toggle('bridge',c.id!==home);
+      const label=describe(c);
+      const title=el.querySelector('title');
+      if(title.textContent!==label) {
+        title.textContent=label;
+        el.setAttribute('aria-label','Cell '+c.id+', '+label);
+      }
+    }
     el.classList.toggle('claimed',captured.has(c.id));
     el.classList.toggle('target',mine||next);
     el.setAttribute('tabindex',mine||next?'0':'-1');
@@ -434,9 +445,10 @@ function pull() {
 
 // Topology edits retain captures. Store the previous graph as one undo
 // step, including points that could leave the streaming terrain cache.
-function replaceEdges(next,fallback,added=[],focus=selected) {
-  edits.push({links,selected,added,points:[...owned].map(id=>cells[id]),
+function replaceEdges(next,fallback,added=[],focus=selected,nextHome=home) {
+  edits.push({links,selected,home,added,points:[...owned].map(id=>cells[id]),
     history:historyOfMoves.slice(),length:next.length});
+  home=nextHome;
   links=next;
   historyOfMoves.length=0;
   for(const cycle of faces(cells,links)) historyOfMoves.push({cycle,found:[]});
@@ -444,15 +456,19 @@ function replaceEdges(next,fallback,added=[],focus=selected) {
   render();
 }
 function removePoint(id) {
-  if(id===home) return notify('The origin is fixed.');
+  if(!links.length) return notify('This is your last build point.');
   // The recorded cycles cover every edge that belongs to a loop,
   // including edges shared between faces and junctions with tails.
   if(historyOfMoves.some(move=>move.cycle.includes(id)))
     return notify('Points on a loop are protected.');
   const remaining=links.filter(([a,b])=>a!==id && b!==id);
-  const survivors=new Set([home,...remaining.flat()]);
-  const neighbor=links.filter(edge=>edge.includes(id)).flat().find(n=>survivors.has(n));
-  replaceEdges(remaining,neighbor??home);
+  const survivors=new Set(remaining.flat());
+  const neighbors=links.filter(edge=>edge.includes(id)).flat().filter(n=>n!==id);
+  // Keep pressure and visibility anchored to the surviving network.
+  // For the last edge the opposite endpoint becomes the sole build point.
+  const neighbor=neighbors.find(n=>survivors.has(n));
+  const anchor=id!==home?home:neighbor??remaining[0]?.[0]??neighbors[0];
+  replaceEdges(remaining,neighbor??anchor,[],selected,anchor);
   notify('Point removed. Undo to restore it.');
 }
 map.oncontextmenu=e=>{
@@ -463,6 +479,16 @@ map.oncontextmenu=e=>{
   for(const id of owned) {
     const d=Math.hypot(point.x-cells[id].x,point.y-cells[id].y);
     if(d<distance) {closest=id;distance=d;}
+  }
+  // A tiny origin spur can be easier to hit along its particle trail.
+  if(!closest) {
+    const neighbors=adjacency(links).get(home);
+    if(neighbors?.length===1) {
+      const a=cells[home],b=cells[neighbors[0]],dx=b.x-a.x,dy=b.y-a.y;
+      const t=((point.x-a.x)*dx+(point.y-a.y)*dy)/(dx*dx+dy*dy);
+      if(t>=0 && t<1 && Math.hypot(point.x-a.x-t*dx,point.y-a.y-t*dy)<Math.min(16,8/scale))
+        closest=home;
+    }
   }
   if(closest) removePoint(closest);
   else pull();
@@ -648,6 +674,7 @@ function undo() {
   if(menu.open) menu.close();
   if(edits.at(-1)?.length===links.length) {
     const previous=edits.pop();
+    home=previous.home;
     links=previous.links;
     for(const c of previous.added) captured.delete(c.id);
     selected=previous.selected;

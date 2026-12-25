@@ -7,8 +7,9 @@ Trace a rough outline around a deposit. The preview follows nearby transit
 points and snaps to the network near the end of a loop. Release to build. Click or use Tab and Enter for single steps.
 Drag away from the graph to pan. Scroll to zoom. Use Menu → Undo last move or press ⌘Z / Ctrl+Z.
 
-Right-click a graph point to remove it and its incident edges. The origin
-and all points on loops are protected. Other branches remain in place,
+Right-click a graph point to remove it and its incident edges. Right-click
+the origin or its dangling trail to remove it and move the origin to the
+remaining graph. The last build point and points on loops are protected. Other branches remain in place,
 even if disconnected. Undo restores the point and its connections.
 
 ## Capture and production

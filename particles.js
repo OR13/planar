@@ -1,9 +1,16 @@
-function particleFlow(canvas,origin) {
+function particleFlow(canvas) {
+  let origin;
   const ctx=canvas.getContext('2d');
   let points={},model,streams=[],packets=[],sparks=[],last=0,emission=0;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let feeds=[];
-  function update(cells,edges,bins) {
+  function update(cells,edges,bins,anchor) {
+    if(origin!==anchor) {
+      origin=anchor;
+      packets=[];
+      sparks=[];
+      emission=0;
+    }
     points=cells;
     const prior=new Map(model?.outlets.map(o=>[o.a+'/'+o.b,o.delay]));
     model=solveFlow(cells,edges,origin,bins.map(bin=>bin.ids));

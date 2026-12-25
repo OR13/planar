@@ -2,7 +2,7 @@
 // pitches in the broadband signal, like wind across different pipes.
 const keys = {'1A': {midi:44, intervals:[0,2,3,5,7,8,10]}};
 
-function scoreGraph(cells, edges) {
+function scoreGraph(cells, edges, origin) {
   const degree = new Map();
   const notes = edges.map(([a,b]) => {
     for (const id of [a,b]) degree.set(id,(degree.get(id)||0)+1);
@@ -11,7 +11,7 @@ function scoreGraph(cells, edges) {
     const interval=Math.floor((direction+Math.PI)*7/(2*Math.PI))%7;
     const size=Math.hypot(c.x-cells[a].x,c.y-cells[a].y);
     return {
-      pitch: c.home?7:interval+(size>110?14:7),
+      pitch: (origin===undefined?c.home:b===origin)?7:interval+(size>110?14:7),
       pan: Math.tanh((c.x-750)/1000),
       length: .5+Math.min(1,size/160)
     };
