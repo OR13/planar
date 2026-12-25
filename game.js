@@ -96,6 +96,17 @@ function partners(source) {
 function showNeeds() {
   const box=$('#needs');
   box.replaceChildren();
+  if(tree.excess) {
+    const trim=document.createElement('button');
+    trim.textContent='Trim '+tree.excess;
+    trim.title='Right-click a branch to trim it and its descendants';
+    trim.onclick=()=>{
+      const edge=links.find(([a,b])=>cells[a].center===cells[b].center)??links.at(-1);
+      if(edge) {selected=edge[1];center();}
+      notify(trim.title);
+    };
+    box.append(trim);
+  }
   for(const {source,key,target} of tree.needs) {
     const row=document.createElement('button');
     const item=key==='hue'?hueName(target.hue):shapeNames[target.sides];
@@ -148,9 +159,11 @@ function tick() {
     stage=Math.min(2,stage+1);
     health=stage===1?15:8;
     cycleAge=0;
-    replaceEdges(links.filter(e=>!broken.has(e)),home);
+    const remaining=rooted(links.filter(e=>!broken.has(e)),home);
+    const lost=links.length-remaining.length;
+    replaceEdges(remaining,home);
     edits.at(-1).priorStage=prior;
-    notify(broken.size+' edges lost');
+    notify(lost+' edges lost');
   }
   showRisk();
 }
@@ -165,7 +178,7 @@ function inventory() {
   focusCell=null;
   showNeeds();
 }
-const minScale=()=>initialScale/4;
+
 
 // Adapt lattice spacing to fit the exact requested count inside a cell.
 // Keep whole glyphs and reserve the central point for the graph.
@@ -253,9 +266,8 @@ function describe(c) {
 }
 // Keep the graph separate from the terrain cache. Only chunks that
 // intersect the local view and its light sources need polygon paths.
-const fog=document.createElement('canvas');
-const brush=fog.getContext('2d');
-let leftEdge,topEdge;
+// Evaluate fog at cell centers so memory depends on explored terrain,
+// independent of the zoomed-out viewport.
 function stream(force=false) {
   const w=map.clientWidth/scale, h=map.clientHeight/scale;
   const left=Math.floor((cx-w/2)/500)*500-250;
@@ -266,15 +278,6 @@ function stream(force=false) {
   const key=[left,top,right,bottom,col,row,radius].join('/');
   if(!force && key===frameKey) return;
   frameKey=key;
-  leftEdge=left; topEdge=top;
-  fog.width=(right-left)/20;
-  fog.height=(bottom-top)/20;
-  for(const el of [$('#fog'),$('#lights')]) {
-    el.setAttribute('x',left);
-    el.setAttribute('y',top);
-    el.setAttribute('width',right-left);
-    el.setAttribute('height',bottom-top);
-  }
   const retained=Object.create(null);
   const graph=owned;
   for(const id of graph) retained[id]=cells[id];
@@ -285,10 +288,15 @@ function stream(force=false) {
     chunks.add(key);
     for(const c of world.chunk(x,y)) retained[c.id]=c;
   }
-  include(col,row);
+
   const pad=radius+240;
   const lights=[...graph].map(id=>cells[id]);
   if(focusCell) lights.push(focusCell);
+  // Long center-to-center links illuminate the corridor between hubs.
+  for(const [a,b] of links) {
+    const p=cells[a],q=cells[b],steps=Math.ceil(distance(p,q)/600);
+    for(let i=1;i<steps;i++) lights.push({x:p.x+(q.x-p.x)*i/steps,y:p.y+(q.y-p.y)*i/steps});
+  }
   for(const p of lights) {
     const x0=Math.max(left-160,p.x-pad), x1=Math.min(right+160,p.x+pad);
     const y0=Math.max(top-160,p.y-pad), y1=Math.min(bottom+160,p.y+pad);
@@ -298,10 +306,17 @@ function stream(force=false) {
   }
   if(focusCell) retained[focusCell.id]=focusCell;
   cells=retained;
-  visibility();
+  const segments=[[home,home],...links];
+  if(focusCell) segments.push([focusCell.id,focusCell.id]);
   visible=Object.values(cells).filter(c=>{
-    const x=Math.floor((c.x-left)/20), y=Math.floor((c.y-top)/20);
-    return x>=0 && x<fog.width && y>=0 && y<fog.height && alpha[(x+y*fog.width)*4+3]>=180;
+    if(c.x<left||c.x>right||c.y<top||c.y>bottom) return false;
+    let nearest=Infinity;
+    for(const [a,b] of segments) {
+      nearest=Math.min(nearest,segmentDistance(c,cells[a],cells[b]));
+      if(nearest<radius*.25) break;
+    }
+    c.light=1-.28*Math.min(1,nearest/radius)**2;
+    return nearest<=radius;
   });
   // Reuse SVG elements so panning does not interrupt keyboard focus.
   const current=new Set(visible.map(c=>c.id));
@@ -317,40 +332,14 @@ function stream(force=false) {
   draw();
 }
 const elements=new Map();
-let alpha;
+
 function edgePath([a,b]) {
   return `<line x1="${cells[a].x}" y1="${cells[a].y}" x2="${cells[b].x}" y2="${cells[b].y}"/>`;
 }
-function visibility() {
-  const extent=radius+160;
-  const distances=new Float32Array(fog.width*fog.height).fill(extent**2);
-  const segments=[[home,home],...links];
-  if(focusCell) segments.push([focusCell.id,focusCell.id]);
-  for(const [a,b] of segments) {
-    const p=cells[a], q=cells[b];
-    const dx=q.x-p.x, dy=q.y-p.y, length2=dx*dx+dy*dy||1;
-    const left=Math.max(0,Math.floor((Math.min(p.x,q.x)-extent-leftEdge)/20));
-    const right=Math.min(fog.width,Math.ceil((Math.max(p.x,q.x)+extent-leftEdge)/20));
-    const top=Math.max(0,Math.floor((Math.min(p.y,q.y)-extent-topEdge)/20));
-    const bottom=Math.min(fog.height,Math.ceil((Math.max(p.y,q.y)+extent-topEdge)/20));
-    for(let j=top;j<bottom;j++) for(let i=left;i<right;i++) {
-      const x=i*20+leftEdge+10-p.x,y=j*20+topEdge+10-p.y;
-      const t=Math.max(0,Math.min(1,(x*dx+y*dy)/length2));
-      const index=j*fog.width+i;
-      distances[index]=Math.min(distances[index],(x-dx*t)**2+(y-dy*t)**2);
-    }
-  }
-  const pixels=brush.createImageData(fog.width,fog.height);
-  pixels.data.fill(255);
-  for(let i=0;i<distances.length;i++) {
-    // Fade gently across explored cells, then fall off outside their centers.
-    const d=Math.sqrt(distances[i]);
-    const t=d<=radius ? .33*(d/radius)**2:.33+.67*(d-radius)/(extent-radius);
-    pixels.data[4*i+3]=255*(1-t*t*(3-2*t));
-  }
-  brush.putImageData(pixels,0,0);
-  $('#lights').setAttribute('href',fog.toDataURL());
-  alpha=pixels.data;
+function segmentDistance(p,a,b) {
+  const dx=b.x-a.x,dy=b.y-a.y;
+  const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy||1)));
+  return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);
 }
 let hintTimer;
 function notify(text) {
@@ -413,9 +402,10 @@ function drawGraph() {
   $('#weak').setAttribute('d',[...threatened].map(segment).join(''));
   $('#weak').removeAttribute('style');
   showRisk();
+  const hubs=new Set(tree.sequence.map(key=>world.patch(key).hub.id));
   $('#nodes').innerHTML=[...owned].map(id=>{
     const p=cells[id];
-    return `<circle cx="${p.x}" cy="${p.y}" r="${id===home?6:3.5}" opacity="${tree.reached.has(id)?1:.35}"/>`;
+    return `<circle cx="${p.x}" cy="${p.y}" r="${id===home||hubs.has(id)?6:3.5}" opacity="${tree.reached.has(id)?1:.35}"/>`;
   }).join('');
 }
 function draw() {
@@ -425,6 +415,7 @@ function draw() {
   for(const c of visible) {
     const mine=owned.has(c.id), claimed=!!c.count&&connected.has(c.center);
     const el=elements.get(c.id);
+    el.style.opacity=c.light;
     if(!c.count) {
       el.classList.toggle('bridge',c.id!==home);
       const label=describe(c);
@@ -449,33 +440,52 @@ function draw() {
   $('#undo').disabled=!edits.length;
   $('#score').textContent=`${links.length} edge${links.length===1?'':'s'} · ${tree.claims.size} connected`;
 }
-function choose(id) {
-  const cell=cells[id];
-  if(!cell?.count) return;
-  const route=clusterRoute(cells,tree,links,cell.center,ensureSite);
-  if(!route) return notify('No route found.');
-  if(route.added.length) replaceEdges(links.concat(route.added),home,route.tip);
-  else {
-    selected=route.tip;
+// Rebuild the backbone from hubs, preserving exactly the local cells
+// left by pruning. Only an explicit double-click expands a patch.
+function plan(keys,expand=null) {
+  const patches=keys.map(key=>{
+    const {hub,members}=world.patch(key);
+    const ids=[];
+    for(const c of members) if(c===hub||key===expand||owned.has(c.id)) {
+      cells[c.id]=c;
+      ids.push(c.id);
+    }
+    return {hub:hub.id,ids};
+  });
+  return hubTree(cells,home,patches);
+}
+function choose(key,expand=false) {
+  if(!key) return;
+  const tip=world.patch(key).hub.id;
+  const keys=order.includes(key)?order:[...order,key];
+  if(!owned.has(tip)||expand) {
+    const edges=plan(keys,expand?key:null);
+    if(edges.length!==links.length||!owned.has(tip)) replaceEdges(edges,home,tip,home,keys);
+    if(expand) fit([...owned].filter(id=>cells[id].center===key));
+    else if(Math.abs(cells[tip].x-cx)*scale>map.clientWidth/2-15||
+            Math.abs(cells[tip].y-cy)*scale>map.clientHeight/2-15) fit([home,tip]);
+  } else {
+    selected=tip;
     draw();
   }
-  const {x,y}=cells[selected];
-  if(Math.abs(x-cx)*scale>map.clientWidth/2-80 || Math.abs(y-cy)*scale>map.clientHeight/2-80) center();
 }
 function view() {
   const w=map.clientWidth/scale,h=map.clientHeight/scale;
   stream();
-  $('#zoomIn').disabled=scale>=3;
-  $('#zoomOut').disabled=scale<=minScale();
-  $('#level').textContent=Math.round(100*scale/initialScale)+'%';
+  const percent=100*scale/initialScale;
+  $('#level').textContent=(percent<1||percent>=10000?Number(percent.toPrecision(2)):Math.round(percent))+'%';
   map.setAttribute('viewBox',`${cx-w/2} ${cy-h/2} ${w} ${h}`);
 }
 function center() {focusCell=null;frameKey=null;const p=cells[selected];cx=p.x;cy=p.y;view();}
 function zoom(factor,x=0,y=0) {
   if(drag) return;
+  preview();
   const old=scale;
-  scale=Math.max(minScale(),Math.min(3,scale*factor));
-  radius=Math.max(radius,870+145*Math.floor(Math.log2(initialScale/scale)*2+.00001));
+  if(!(factor>0)||!Number.isFinite(factor)) return;
+  const next=scale*factor;
+  if(!Number.isFinite(next)||!Number.isFinite(map.clientWidth/next)||cx+1/next===cx) return;
+  scale=next;
+  radius=Math.max(radius,870+145*Math.sqrt(Math.max(0,Math.log2(initialScale/scale)*8)));
   cx+=x*(1/old-1/scale); cy+=y*(1/old-1/scale);
   view();
 }
@@ -484,8 +494,19 @@ map.onwheel=e=>{
   const box=map.getBoundingClientRect();
   zoom(Math.exp(-e.deltaY*.002),e.clientX-box.left-box.width/2,e.clientY-box.top-box.height/2);
 };
-let hovered=null;
-function preview(id) {
+let hovered=null,cutPreview=null;
+function preview(id,cut=null) {
+  if(cut!==cutPreview) {
+    cutPreview=cut;
+    const lost=new Set(cut?[cut[1]]:[]);
+    const marked=[];
+    for(const edge of links) {
+      if(lost.has(edge[0])) lost.add(edge[1]);
+      if(lost.has(edge[1])) marked.push(edge);
+    }
+    $('#trim').innerHTML=marked.map(edgePath).join('');
+  }
+  if(cut) id=null;
   const patch=cells[id]?.count?cells[id].center:null;
   if(patch===hovered) return;
   hovered=patch;
@@ -494,33 +515,13 @@ function preview(id) {
   for(const el of map.querySelectorAll('.hovered')) el.classList.remove('hovered');
   if(patch===null) return;
   for(const c of visible) if(c.center===patch) elements.get(c.id).classList.add('hovered');
-  const route=clusterRoute(cells,tree,links,patch,ensureSite);
-  if(!route) return;
-  const tip=cells[route.tip];
-  group.innerHTML=route.added.map(edgePath).join('')+
+  const tip=world.patch(patch).hub;
+  const existing=new Set(links.map(e=>linkKey(...e)));
+  const added=owned.has(tip.id)?[]:plan([...order,patch]).filter(e=>!existing.has(linkKey(...e)));
+  group.innerHTML=added.map(edgePath).join('')+
     `<circle cx="${tip.x}" cy="${tip.y}" r="9"/>`;
 }
-// Routing must see the whole network, including offscreen chunks.
-function ensureSite(id) {
-  if(cells[id]) return;
-  const [i,j]=id.split(',').map(Number);
-  for(const c of world.chunk(Math.floor(i/COLS),Math.floor(j/ROWS))) cells[c.id]=c;
-}
-function pull() {
-  const next=optimizeTree(cells,links,home,ensureSite);
-  const saved=tree.length-networkLength(cells,next)/100;
-  if(saved<.00001) return notify('No shorter tree found.');
-  replaceEdges(next,home);
-  notify('Tree shortened.');
-}
-function balanceTree() {
-  const {edges,order:sequence}=rebalance(cells,links,home,order,partners,ensureSite);
-  const existing=new Set(links.map(e=>linkKey(...e)));
-  if(edges.length===links.length&&edges.every(e=>existing.has(linkKey(...e)))) {
-    return notify(tree.needs.length?'No closer match found.':'Tree is balanced.');
-  }
-  const added=edges.flat().filter(id=>!owned.has(id));
-  replaceEdges(edges,home,selected,home,sequence);
+function fit(added) {
   if(added.length) {
     // Fit new routes and the selection.
     const points=[...added,selected].map(id=>cells[id]);
@@ -534,7 +535,30 @@ function balanceTree() {
       zoom(Math.min(1,(w-90)/(dx||1)/scale,(h-90)/(dy||1)/scale));
     }
   }
-  notify(tree.needs.length||tree.detached?'Tree updated · needs remain':'Tree balanced');
+}
+function balanceTree() {
+  const sequence=[...order];
+  let needs=tree.needs;
+  for(let count=0;count<8;count++) {
+    const candidates=needs.map(n=>n.target);
+    if(!sequence.length) {
+      for(let x=-1;x<=1;x++) for(let y=-1;y<=1;y++)
+        for(const c of world.chunk(x,y)) if(c.count) candidates.push(c);
+    }
+    const hubs=[cells[home],...sequence.map(k=>world.patch(k).hub)];
+    const cost=c=>Math.min(...hubs.map(h=>distance(h,c)));
+    const target=candidates.filter(c=>!sequence.includes(c.center)).sort((a,b)=>cost(a)-cost(b))[0];
+    if(!target) break;
+    sequence.push(target.center);
+    const claims=new Map(sequence.map(k=>[k,world.patch(k).hub]));
+    needs=balanceNeeds(claims,sequence,partners).needs;
+  }
+  if(sequence.length===order.length) return notify(tree.excess?'Right-click a branch to trim.':'No new matches needed.');
+  const edges=plan(sequence);
+  const added=edges.flat().filter(id=>!owned.has(id));
+  replaceEdges(edges,home,selected,home,sequence);
+  fit(added);
+  notify(tree.needs.length||tree.excess?'Tree updated · needs remain':'Tree balanced');
 }
 function replaceEdges(next,fallback,focus=selected,nextHome=home,sequence=order) {
   edits.push({links,selected,home,order,points:[...owned].map(id=>cells[id])});
@@ -544,47 +568,27 @@ function replaceEdges(next,fallback,focus=selected,nextHome=home,sequence=order)
   selected=focus===home || links.flat().includes(focus)?focus:fallback;
   render();
 }
-function removePoint(id) {
-  if(!links.length) return notify('This is your last build point.');
-  const remaining=links.filter(([a,b])=>a!==id && b!==id);
-  const survivors=new Set(remaining.flat());
-  const neighbors=links.filter(edge=>edge.includes(id)).flat().filter(n=>n!==id);
-  // Keep visibility anchored to the surviving network.
-  // For the last edge the opposite endpoint becomes the sole build point.
-  const neighbor=neighbors.find(n=>survivors.has(n));
-  const anchor=id!==home?home:neighbor??remaining[0]?.[0]??neighbors[0];
-  replaceEdges(remaining,neighbor??anchor,selected,anchor);
-  notify('Point removed. Undo to restore it.');
+function cutAt(p) {
+  let cut=null,best=Math.min(30,10/scale);
+  // Each non-root node has exactly one incoming edge.
+  for(const edge of links) {
+    const d=distance(p,cells[edge[1]]);
+    if(d<best) {cut=edge;best=d;}
+  }
+  if(!cut && distance(p,cells[home])>best) for(const edge of links) {
+    const d=segmentDistance(p,cells[edge[0]],cells[edge[1]]);
+    if(d<best) {cut=edge;best=d;}
+  }
+  return cut;
 }
 map.oncontextmenu=e=>{
   e.preventDefault();
   if(drag) return;
-  const point=worldPoint(e);
-  let closest, distance=Math.min(34,14/scale);
-  for(const id of owned) {
-    const d=Math.hypot(point.x-cells[id].x,point.y-cells[id].y);
-    if(d<distance) {closest=id;distance=d;}
-  }
-  if(!closest) for(const edge of tree.rim) {
-    const a=cells[edge[0]],b=cells[edge[1]],dx=b.x-a.x,dy=b.y-a.y;
-    const t=Math.max(0,Math.min(1,((point.x-a.x)*dx+(point.y-a.y)*dy)/(dx*dx+dy*dy)));
-    if(Math.hypot(point.x-a.x-t*dx,point.y-a.y-t*dy)<Math.min(22,10/scale)) {
-      replaceEdges(links.filter(e=>e!==edge),home);
-      return notify('Loop cut.');
-    }
-  }
-  // A tiny origin spur can be easier to hit along its line.
-  if(!closest) {
-    const neighbors=adjacency(links).get(home);
-    if(neighbors?.length===1) {
-      const a=cells[home],b=cells[neighbors[0]],dx=b.x-a.x,dy=b.y-a.y;
-      const t=((point.x-a.x)*dx+(point.y-a.y)*dy)/(dx*dx+dy*dy);
-      if(t>=0 && t<1 && Math.hypot(point.x-a.x-t*dx,point.y-a.y-t*dy)<Math.min(16,8/scale))
-        closest=home;
-    }
-  }
-  if(closest) removePoint(closest);
-  else pull();
+  lastTap=null;
+  const cut=cutAt(worldPoint(e));
+  if(!cut) return;
+  const remaining=rooted(links.filter(e=>e!==cut),home);
+  replaceEdges(remaining,cut[0]);
 };
 function worldPoint(e) {
   return new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM().inverse());
@@ -593,12 +597,12 @@ map.onpointerdown=e=>{
   if(!e.isPrimary||e.button!==0||e.ctrlKey) return;
   preview();
   const id=e.target.closest('[data-id]')?.dataset.id;
-  drag={x:e.clientX,y:e.clientY,cx,cy,id};
+  drag={x:e.clientX,y:e.clientY,cx,cy,key:cells[id]?.center};
   map.setPointerCapture(e.pointerId);
 };
 map.onpointermove=e=>{
   if(!e.isPrimary) return;
-  if(!drag) {preview(e.target.closest('[data-id]')?.dataset.id);return;}
+  if(!drag) {preview(e.target.closest('[data-id]')?.dataset.id,cutAt(worldPoint(e)));return;}
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
   if(!drag.moved && Math.hypot(dx,dy)<=5) return;
   drag.moved=true;
@@ -611,19 +615,20 @@ map.onpointerup=e=>{
   if(!drag.moved) {
     const now=performance.now();
     const again=lastTap&&now-lastTap.time<360&&Math.hypot(lastTap.x-e.clientX,lastTap.y-e.clientY)<12;
-    const id=drag.id;
+    const key=drag.key;
     drag=null;
     if(again) {
       const first=lastTap;
       lastTap=null;
       // Fold any first-click edit into the same undo step.
       const n=edits.length;
-      balanceTree();
+      if(first.key) choose(first.key,true);
+      else balanceTree();
       if(first.entry && edits[n-1]===first.entry && edits.length===n+1) edits.pop();
     } else {
       const n=edits.length;
-      if(id!=null) choose(id);
-      lastTap={time:now,x:e.clientX,y:e.clientY,entry:edits.length>n?edits.at(-1):null};
+      choose(key);
+      lastTap={key,time:now,x:e.clientX,y:e.clientY,entry:edits.length>n?edits.at(-1):null};
     }
     preview();
     return;
@@ -645,7 +650,7 @@ map.onkeydown=e=>{
   if(e.key==='+'||e.key==='=') zoom(1.3);
   if(e.key==='-') zoom(1/1.3);
   if((e.key==='Enter'||e.key===' ')&&e.target.dataset.id) {
-    e.preventDefault();choose(e.target.dataset.id);
+    e.preventDefault();choose(cells[e.target.dataset.id]?.center,e.shiftKey);
   }
 };
 $('#zoomIn').onclick=()=>zoom(1.3);

@@ -152,3 +152,5 @@ kbd {font:11px var(--mono)}
 #terrain .hovered .glyphs {fill:hsl(var(--h) 96% 72%)}
 #preview circle {vector-effect:non-scaling-stroke}
 #preview line {vector-effect:non-scaling-stroke}
+#trim {pointer-events:none;stroke:#ff746a;stroke-linecap:round}
+#trim line {stroke-width:3;vector-effect:non-scaling-stroke}

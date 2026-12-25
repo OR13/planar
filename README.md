@@ -2,11 +2,8 @@
 
 [Play Planar](https://or13.github.io/planar/)
 
-Click or tap any colored cluster to connect it to your tree. Hover to
-preview the route. The game finds the shortest added path from anywhere
-on the connected tree to any cell in the cluster. Existing branches
-are free to reuse. Selecting a connected cluster adds no extra links.
-Drag anywhere to pan. Dim dots mark transit cells used by automatic routes.
+Click a colored patch to link its center. Double-click or double-tap
+to grow a tree across the patch. Drag anywhere to pan.
 
 ## Balance
 
@@ -17,24 +14,21 @@ deposit that answers a request creates no new requests on that move.
 Select a request to locate a match. Any deposit with that trait will do.
 
 Green means the tree is recovering or at full health. Missing matches
-or disconnected branches drain health. Longer trees with more missing
-matches lose health faster. Amber shows time to failure and turns red at
-30% health. Dashed links break when time runs out. Repeated failures
-can take 3, 6, then 12 links. Closing a loop costs 15 health and starts
-a separate three-second countdown. The menu pauses play.
+or more than 12 links drain health. Amber shows time to failure and
+turns red at 30% health. At zero, dashed links break along with
+everything downstream. The menu pauses play.
 
-## Routing
+## Routing and trimming
 
-Double-click or double-tap the map, or press B with the map focused.
-The game cuts cycles, rejoins detached trees and routes to nearby matches.
-An empty tree starts with the nearest deposit. A balanced tree with
-deposits only looks for shorter routes. The search uses shortest paths
-from the connected tree, with up to eight additions of at most 3,600
-world units each for matching. This local strategy can miss a globally
-shorter tree. Undo restores the previous layout in one step.
+The cell nearest each patch’s centroid is its hub. The origin and hubs
+form a Euclidean minimum spanning tree. Local branches join cells of
+the same patch, taking the shortest available edges first and skipping
+crossings. Only a deliberate expansion regrows trimmed cells.
 
-Right-click a loop edge to cut it, a node to prune it, or open ground
-to shorten the tree. Use Cmd/Ctrl+Z or Undo in the menu.
+Hover over a branch or node to preview the cut in red. Right-click to
+remove that branch and all its descendants. Use Cmd/Ctrl+Z or Undo in
+the menu to reverse the cut. Double-click open ground or press B with the
+map focused to add up to eight hubs in search of missing matches.
 
 ## Terrain and visibility
 
@@ -55,8 +49,8 @@ its contents, including the buffer used to calculate shared borders.
 The browser keeps the 32 most recently used chunks and stores the player
 graph separately. Returning to a discarded chunk regenerates its terrain.
 
-Zoom out to increase the visible distance. The minimum zoom is 25%
-of the opening view. The center button returns to the selected point.
+Zoom out to increase the visible distance. Zoom has no fixed gameplay limit.
+The center button returns to the selected point.
 
 The fog fades with distance from the nearest point on the controlled graph.
 Extending a branch reveals terrain and undoing it restores the fog.
@@ -90,9 +84,8 @@ to check deterministic generation, configuration, connectivity, spatial
 correlation and edge crossings. Run `node graph.test.js` and `node audio.test.js`
 for trees, matching, decay and music tests. No build step is required.
 
-world.js clips each region against weighted bisectors. A shared edge
-enables a straight connection between the two generating sites in the
-weighted Delaunay graph. game.js draws the clusters and handles graph editing.
+world.js clips terrain against weighted bisectors. graph.js builds the
+hub and patch trees. game.js handles rendering and input.
 
 GitHub Pages publishes the repository root on pushes to main.
 

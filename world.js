@@ -287,7 +287,29 @@ function createWorld(seed) {
     if(cache.size>32) cache.delete(cache.keys().next().value);
     return cells;
   }
-  return {chunk,contours};
+  // The rotated range bin bounds the entire patch, including islands
+  // separated by transit cells. Add a site of padding for displacement.
+  const patches=new Map();
+  function patch(key) {
+    if(patches.has(key)) return patches.get(key);
+    const [col,row]=key.split(',').map(Number);
+    const u=rangeAt(col,row).mid,v=row*separation-offset;
+    const x=750+100*(cos*u-sin*v),y=550+100*(sin*u+cos*v);
+    const dx=100*(Math.abs(cos)*spacing/2+Math.abs(sin)*10.5+1);
+    const dy=100*(Math.abs(sin)*spacing/2+Math.abs(cos)*10.5+1);
+    const members=[];
+    for(let i=Math.floor((x-dx)/1500);i<=Math.floor((x+dx)/1500);i++)
+      for(let j=Math.floor((y-dy)/1100);j<=Math.floor((y+dy)/1100);j++)
+        for(const c of chunk(i,j)) if(c.center===key) members.push(c);
+    const mx=members.reduce((s,c)=>s+c.x,0)/members.length;
+    const my=members.reduce((s,c)=>s+c.y,0)/members.length;
+    const d=c=>(c.x-mx)**2+(c.y-my)**2;
+    const hub=members.reduce((a,b)=>d(a)<=d(b)?a:b);
+    if(patches.size>=64) patches.delete(patches.keys().next().value);
+    patches.set(key,{members,hub});
+    return patches.get(key);
+  }
+  return {chunk,contours,patch};
 }
 
 if(typeof module!=='undefined') module.exports={createWorld,rules,ORIGIN,COLS,ROWS};

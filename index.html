@@ -17,12 +17,7 @@
 </header>
 <div id="play"><main>
 <svg id="map" aria-label="Voronoi world" role="group" tabindex="0">
-<defs>
-<mask id="fog" maskUnits="userSpaceOnUse" x="-1000" y="-1000" width="3500" height="3100">
-  <image id="lights" x="-1000" y="-1000" width="3500" height="3100"/>
-</mask>
-</defs>
-<g mask="url(#fog)"><g id="terrain"></g><g id="network"><path id="edges"/><path id="detached"/><path id="weak"/><g id="nodes"/><circle id="selection" r="7"/></g></g><g id="preview"/>
+<g id="terrain"></g><g id="network"><path id="edges"/><path id="detached"/><path id="weak"/><g id="nodes"/><circle id="selection" r="7"/></g><g id="preview"/><g id="trim"/>
 </svg>
 <output id="hint" role="status"></output>
 <div id="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="center" aria-label="Center on selection">◎</button><button id="zoomOut" aria-label="Zoom out">−</button><output id="level"></output></div>
@@ -43,10 +38,10 @@
 <p id="audioStatus" role="status">Brown noise plays here. On the map, each new edge adds a note. Branches add rhythm and loops add echoes.</p>
 <button id="resume">Return to map →</button>
 <h3>Keep the tree balanced</h3>
-<p>Hover over a colored cluster to preview the shortest connection. Click or tap anywhere on it to build the path automatically. Shapes ask for colors and colors ask for shapes. Select a need to locate a match, then connect the marked cell. Any matching cell counts.</p>
-<p>Double-click or double-tap the map to reconnect branches, remove loops and seek nearby matches. Press B with the map focused for the same action. Undo restores the previous layout.</p>
-<p>Meet every need to recover health. Unmet needs and disconnected branches drain it. Longer trees drain faster. At zero, dashed edges break.</p>
-<p>Loops break in three seconds. Right-click a dashed loop edge to cut it, a node to prune it, or open ground to shorten the tree. The menu pauses play.</p>
+<p>Click a patch to link its center. Double-click or double-tap it to grow branches across the patch. Only centers connect different patches.</p>
+<p>Keep the tree at 12 links or fewer. Hover over a line or node to see the branches that will be cut in red. Right-click to trim. Undo restores the cut.</p>
+<p>Shapes need colors and colors need shapes. Select a need to locate a match. Double-click open ground or press B to seek matches automatically.</p>
+<p>Unmet needs and extra links drain health. At zero, dashed links break and take their branches with them. The menu pauses play.</p>
 <p>Drag anywhere to pan. Scroll or pinch to zoom. Press ◎ to return to your selection.</p>
 <h3>World seed</h3>
 <p>Enter a name and press Return. Copy the URL to share the starting world. For custom rules, try</p>

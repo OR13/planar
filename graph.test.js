@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {clusterRoute,analyzeTree,optimizeTree,shortestPath,networkLength,rebalance,healthRate,fracture}=require("./graph");
+const {analyzeTree,healthRate,fracture,hubTree,rooted,crosses}=require("./graph");
 const red={hue:0,sides:3,key:'0/3'},amber={hue:45,sides:7,key:'45/7'},cyan={hue:180,sides:7,key:'180/7'};
 const points={
   o:{x:0,y:0},m:{x:100,y:0},a:{x:200,y:0,...red},
@@ -24,29 +24,34 @@ assert.equal(analyzeTree(points,base,'o').needs.length,0);
 assert.equal(state(route('om ma mb bc ca')).rim.size,4);
 assert.equal(state(route('om ma bc')).detached,true);
 assert.equal(state(route('om ma bc')).claims.size,1);
-assert.deepEqual(shortestPath(points,new Set(['m']),id=>id==='b',101,()=>true),['m','b']);
-assert.equal(shortestPath(points,new Set(['m']),id=>id==='b',99,()=>true),null);
-const detour=route('od de ef fb bm ma');
-assert(networkLength(points,optimizeTree(points,detour,'o',()=>{}))<networkLength(points,detour));
-for(const edges of [[],base,route('om ma bc'),route('om ma mb bc ca'),detour]) {
-  const result=rebalance(points,edges,'o',['a'],partners,()=>{});
-  const tree=state(result.edges,result.order);
-  assert(!tree.detached&&!tree.cycles.length&&!tree.needs.length);
-  assert(healthRate(tree)>0);
-  for(const id of edges.flat()) if(points[id].count) assert(tree.claims.has(id));
-  for(const [a,b] of result.edges) assert(points[a].neighbors.includes(b));
+const {createWorld,ORIGIN}=require('./world');
+for(const seed of ['Terra','Spiral','Tidal']) {
+  const world=createWorld(seed);
+  const cells=world.chunk(0,0);
+  const points=Object.fromEntries(cells.map(c=>[c.id,c]));
+  const patches=[...new Set(cells.filter(c=>c.count).map(c=>c.center))].map(key=>{
+    const {hub,members}=world.patch(key);
+    for(const c of members) points[c.id]=c;
+    for(const c of cells.filter(c=>c.center===key)) assert(members.some(p=>p.id===c.id));
+    return {hub:hub.id,ids:members.map(c=>c.id)};
+  });
+  const hubs=new Set([ORIGIN,...patches.map(p=>p.hub)]);
+  const edges=hubTree(points,ORIGIN,patches);
+  const tree=analyzeTree(points,edges,ORIGIN);
+  assert(!tree.detached&&!tree.cycles.length);
+  assert.equal(tree.sequence.length,patches.length);
+  for(const edge of edges) {
+    const [a,b]=edge;
+    if(points[a].center!==points[b].center) assert(hubs.has(a)&&hubs.has(b));
+    assert(!edges.some(e=>crosses(points,e,edge)));
+  }
+  if(edges.length>12) {
+    assert(healthRate(tree)<0);
+    const trimmed=rooted(edges.slice(0,12),ORIGIN);
+    assert(healthRate(analyzeTree(points,trimmed,ORIGIN))>0);
+  }
 }
-assert.equal(fracture(detour,detour[2],0).size,3);
-assert.equal(fracture(detour,detour[2],1).size,6);
-// Both cells belong to the same deposit. The best entry depends on
-// the whole tree, not the particular cell clicked.
-const terrain={...points,c:{...points.c,center:'a'}};
-function routeToPatch(edges) {
-  return clusterRoute(terrain,analyzeTree(terrain,edges,'o'),edges,'a',()=>{});
-}
-assert.deepEqual(routeToPatch([]),{tip:'a',added:base});
-assert.deepEqual(routeToPatch(route('od db')),{tip:'c',added:route('bc')});
-assert.deepEqual(routeToPatch(base),{tip:'a',added:[]});
-assert.deepEqual(routeToPatch(route('ma')),{tip:'a',added:route('om')});
-assert.deepEqual(routeToPatch(route('om db bc')),{tip:'a',added:route('ma')});
-console.log('Tree and balance tests passed');
+assert.deepEqual(rooted(route('om ma mb bc'), 'o'),route('om ma mb bc'));
+assert.deepEqual(rooted(route('om ma bc'), 'o'),route('om ma'));
+assert.equal(fracture(base,base[0],0).size,2);
+console.log('Tree, patch and trim tests passed');

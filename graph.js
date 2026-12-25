@@ -24,71 +24,6 @@ function networkLength(points,edges) {
   return edges.reduce((s,[a,b])=>s+distance(points[a],points[b]),0);
 }
 
-// Multi-source A*. The straight-line distance to the closest destination
-// is a lower bound when every edge costs its geometric length.
-function shortestPath(points,sources,ends,limit,allowed,built=null) {
-  const heap=[],best=new Map(),parent=new Map();
-  const dynamic=typeof ends==='function';
-  function visit(id,g,from) {
-    if(g>=(best.get(id)??limit)) return;
-    const p=points[id];
-    let h=Infinity;
-    // With many terminals, Dijkstra avoids scanning every goal per visit.
-    if(dynamic||built||ends.size>24) h=0;
-    else for(const goal of ends) h=Math.min(h,distance(p,points[goal]));
-    const f=g+h;
-    if(f>=limit) return;
-    best.set(id,g);
-    parent.set(id,from);
-    let i=heap.length;
-    while(i>0) {
-      const j=(i-1)>>1;
-      if(heap[j].f<=f) break;
-      heap[i]=heap[j];i=j;
-    }
-    heap[i]={id,g,f};
-  }
-  for(const id of sources) visit(id,0,null);
-  while(heap.length) {
-    const {id,g}=heap[0],last=heap.pop();
-    if(heap.length) {
-      let i=0;
-      while(2*i+1<heap.length) {
-        let j=2*i+1;
-        if(j+1<heap.length && heap[j+1].f<heap[j].f) j++;
-        if(heap[j].f>=last.f) break;
-        heap[i]=heap[j];i=j;
-      }
-      heap[i]=last;
-    }
-    if(g!==best.get(id)) continue;
-    if(dynamic?ends(id):ends.has(id)) {
-      const path=[];
-      for(let v=id;v!==null;v=parent.get(v)) path.push(v);
-      return path.reverse();
-    }
-    const p=points[id];
-    for(const n of p.neighbors) {
-      if(!allowed(n,id)) continue;
-      const q=points[n];
-      if(q) visit(n,g+(built?.has(linkKey(id,n))?0:distance(p,q)),id);
-    }
-  }
-  return null;
-}
-// Multi-source Dijkstra stops on the cheapest cell of the requested
-// patch. Detached branches can be reused without paying for them twice.
-function clusterRoute(points,tree,edges,center,ensure) {
-  const built=tree.detached?new Set(edges.map(e=>linkKey(...e))):null;
-  const path=shortestPath(points,tree.reached,id=>points[id].count&&points[id].center===center,
-    Infinity,id=>{
-      if(tree.reached.has(id)) return false;
-      ensure(id);
-      return !!points[id];
-    },built);
-  if(!path) return null;
-  return {tip:path.at(-1),added:asEdges(path).filter(e=>!built?.has(linkKey(...e)))};
-}
 function asEdges(path) {return path.slice(1).map((b,i)=>[path[i],b]);}
 
 function adjacency(edges) {
@@ -148,6 +83,7 @@ function balanceNeeds(claims,order,partners) {
 }
 function healthRate(tree) {
   const count=tree.needs.length;
+  if(tree.excess) return -(1+count*.8+tree.excess*.25);
   if(!count&&!tree.detached) return 6;
   return -(1+count*.8+Math.min(3,tree.length/45));
 }
@@ -189,101 +125,57 @@ function analyzeTree(points,edges,root,order=[],partners=()=>[]) {
     for(const edge of forest) if(keys.has(linkKey(...edge))) rim.add(edge);
     rim.add(cycles[0]);
   }
-  return {reached,claims,sequence,needs,detached,length,weakest,cycles,rim};
+  const excess=Math.max(0,edges.length-12);
+  return {reached,claims,sequence,needs,detached,length,weakest,cycles,rim,excess};
 }
 
-function pruneTree(edges,terminals) {
-  const adj=adjacency(edges),remove=new Set(),queue=[];
-  const degree=new Map();
-  for(const [id,ns] of adj) {
-    degree.set(id,ns.length);
-    if(ns.length===1&&!terminals.has(id)) queue.push(id);
+
+function crosses(points,[i,j],[k,l]) {
+  if(i===k||i===l||j===k||j===l) return false;
+  const a=points[i],b=points[j],c=points[k],d=points[l];
+  const side=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+  return side(a,b,c)*side(a,b,d)<0&&side(c,d,a)*side(c,d,b)<0;
+}
+
+// First form the Euclidean minimum spanning tree between hubs. Then
+// span each patch in length order, rejecting links across other trees.
+function hubTree(points,root,patches) {
+  const result=[],parent=new Map();
+  function find(id) {
+    while(parent.has(id)) id=parent.get(id);
+    return id;
   }
-  for(const v of queue) {
-    remove.add(v);
-    for(const n of adj.get(v)) if(!remove.has(n)) {
-      degree.set(n,degree.get(n)-1);
-      if(degree.get(n)===1&&!terminals.has(n)) queue.push(n);
+  function join(ids) {
+    const candidates=[];
+    for(let i=0;i<ids.length;i++) for(let j=0;j<i;j++) {
+      const a=ids[i],b=ids[j];
+      candidates.push({edge:[a,b],length:distance(points[a],points[b])});
+    }
+    candidates.sort((a,b)=>a.length-b.length);
+    let left=ids.length-1;
+    for(const {edge} of candidates) {
+      const a=find(edge[0]),b=find(edge[1]);
+      if(a===b||result.some(e=>crosses(points,edge,e))) continue;
+      parent.set(a,b);
+      result.push(edge);
+      if(!--left) break;
     }
   }
-  return edges.filter(([a,b])=>!remove.has(a)&&!remove.has(b));
+  join([root,...patches.map(p=>p.hub)]);
+  for(const p of patches) join(p.ids);
+  return rooted(result,root);
 }
 
-// Compare a minimum spanning forest of existing edges with a fresh
-// shared-path tree grown from the root. Search only within the incumbent
-// length. Newly chosen paths touch the partial tree at their start only.
-function optimizeTree(points,edges,root,ensure) {
-  const len=e=>distance(points[e[0]],points[e[1]]);
-  const parent=new Map(),forest=[];
-  function find(v) {while(parent.has(v)) v=parent.get(v);return v;}
-  for(const e of [...edges].sort((a,b)=>len(a)-len(b))) {
-    const u=find(e[0]),v=find(e[1]);
-    if(u!==v) {parent.set(u,v);forest.push(e);}
+// Orient every edge away from the origin. Removing an edge drops its
+// downstream subtree, so no invisible disconnected branches remain.
+function rooted(edges,root) {
+  const adj=adjacency(edges),seen=new Set([root]),out=[];
+  for(const a of seen) for(const b of adj.get(a)||[]) {
+    if(seen.has(b)) continue;
+    seen.add(b);
+    out.push([a,b]);
   }
-  const terminals=new Set([root,...edges.flat().filter(id=>points[id].count)]);
-  if(terminals.size===1) return forest;
-  const connected=[...terminals].every(id=>find(id)===find(root));
-  const incumbent=connected?pruneTree(forest,terminals):forest;
-  const bound=networkLength(points,incumbent);
-  const remaining=new Set(terminals),tree=new Set([root]),result=[];
-  remaining.delete(root);
-  let cost=0;
-  while(remaining.size) {
-    const path=shortestPath(points,tree,remaining,bound-cost,id=>{
-      if(tree.has(id)) return false;
-      ensure(id);return true;
-    });
-    if(!path) return incumbent;
-    for(const e of asEdges(path)) {
-      result.push(e);cost+=len(e);tree.add(e[1]);remaining.delete(e[1]);
-    }
-  }
-  return result;
+  return out;
 }
 
-
-// First join detached trees. Then grow shared paths to the closest
-// matching cells. A search stops at the first point of another component,
-// so adding a path to the forest cannot make a new cycle.
-function rebalance(points,edges,root,order,partners,ensure) {
-  const redundant=new Set(analyzeTree(points,edges,root,order,partners).cycles);
-  let next=edges.filter(edge=>!redundant.has(edge));
-  let state=analyzeTree(points,next,root,order,partners);
-  const extend=route=>{
-    next=next.concat(asEdges(route));
-    state=analyzeTree(points,next,root,state.sequence,partners);
-  };
-  while(state.detached) {
-    const goals=new Set(next.flat().filter(id=>!state.reached.has(id)));
-    const route=shortestPath(points,state.reached,goals,Infinity,id=>{
-      if(state.reached.has(id)) return false;
-      ensure(id);return !!points[id];
-    });
-    if(!route) break;
-    extend(route);
-  }
-  const empty=!state.claims.size;
-  for(let i=0;i<8&&!state.detached;i++) {
-    const needs=state.needs;
-    const start=empty&&i===0;
-    if(!start&&!needs.length) break;
-    // Multi-source Dijkstra finds the minimum added length to any
-    // matching cell, including matches not presently in the viewport.
-    const route=shortestPath(points,state.reached,id=>{
-      const c=points[id];
-      return !state.reached.has(id)&&c.count&&(start||needs.some(n=>c[n.key]===n.target[n.key]));
-    },3600,id=>{
-      if(state.reached.has(id)) return false;
-      ensure(id);return !!points[id];
-    });
-    if(!route) break;
-    extend(route);
-  }
-  const shorter=optimizeTree(points,next,root,ensure);
-  const final=analyzeTree(points,shorter,root,state.sequence,partners);
-  if(!final.detached&&final.needs.length<=state.needs.length)
-    return {edges:shorter,order:final.sequence};
-  return {edges:next,order:state.sequence};
-}
-if(typeof module!=='undefined') module.exports={clusterRoute,analyzeTree,optimizeTree,shortestPath,networkLength,
-  balanceNeeds,healthRate,fracture,rebalance};
+if(typeof module!=='undefined') module.exports={analyzeTree,healthRate,fracture,hubTree,rooted,crosses};
