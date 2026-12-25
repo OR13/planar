@@ -290,4 +290,4 @@ function createWorld(seed) {
   return {chunk,contours};
 }
 
-if(typeof module!=='undefined') module.exports={createWorld,rules,ORIGIN,COLS,ROWS};
+if(typeof module!=='undefined') module.exports={createWorld,rules,ORIGIN,COLS,ROWS,randomStream};

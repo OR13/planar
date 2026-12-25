@@ -26,6 +26,10 @@
 </defs>
 <g mask="url(#fog)"><g id="terrain"></g><g id="network"><path id="edges"/><path id="weak"/><g id="nodes"/><g id="preview"/><circle id="selection" r="7"/></g></g>
 </svg>
+<canvas id="orbit" aria-label="Defense orbit. Zoom in or select the black hole to return to your graph."></canvas>
+<button id="scene"></button>
+<div id="forecast"></div>
+<div id="loss" hidden><small>THE VOID</small><h2>Black hole destroyed</h2><p></p><button id="again">Restart</button><button id="fresh">New seed</button></div>
 <div id="risk"></div>
 <div id="draftCost"></div>
 <output id="hint" role="status"></output>
@@ -34,6 +38,10 @@
 <aside aria-label="Captured resources">
 <div class="sideTitle"><h2>Resources</h2><button id="hide" aria-label="Hide resources">×</button></div>
 <div class="bar"></div>
+<section id="yard">
+<div id="fleet"></div>
+<div id="plans"></div>
+</section>
 <section class="item" id="resource0">
 <div><strong>Resource 00</strong><small id="commonLoops">0 loops</small></div>
 <div class="part"><svg width="20" height="20" aria-hidden="true"><path d="M2 10H18" stroke="white" stroke-width="2"/></svg><span>Available</span><span id="white">0</span></div>
@@ -64,17 +72,21 @@
 <p>You start with 40 white path. Longer routes cost more. Shortening a route returns the difference. If you run out before capturing a color, restart or try a new seed.</p>
 <p>Each loop makes one resource. Multiple colors or shapes make a slower composite. Two types produce at ⅛ of their combined rate, three at 1/27. Every 400 common units become one white path. Uncommon, rare, epic and mythic resources give 2, 3, 4 and 5 times as much.</p>
 <p>You start with 8 Resource 00. Every 35 path costs 1 per second. Each productive loop earns 1 per second plus a rarity bonus. Spend 10 for one extra path or save it for upkeep.</p>
-<p>When reserves run dry, a white edge thins and turns dashed. You have 14 seconds to cover upkeep. Right-click open ground to tighten, prune a branch or close another loop. Open ends fail first, then inefficient loops. The menu pauses play.</p>
+<p>When reserves run dry, dashed sections fail in waves. First 3 edges break after 6 seconds, then 6 after 4 seconds, then up to 12 every 2 seconds until income covers upkeep. Right-click open ground to tighten, prune a branch or close another loop. Open ends fail first, then inefficient loops. The menu pauses play.</p>
 <p>Enclosed colors brighten while the loop stays closed.</p>
 <div class="elevation"><span>Low</span><i></i><span>High</span></div>
 <p>Red marks the lowlands and violet the peaks. Polygons get fewer and darker toward each patch’s edge.</p>
-<p>Your graph lights the map. Extend a branch to see through the fog. The world has no outer edge. New chunks load as you explore. Zoom out to see farther, down to 25%.</p>
+<p>Your graph lights the map. Extend a branch to see through the fog. The world has no outer edge. New chunks load as you explore. Zoom out to see farther. At 25% you enter Defense.</p>
 <p>Drag away from the graph to pan. Scroll or use + and − to zoom. Press ◎ to center your selection. Tab through targets and press Enter to connect.</p>
+<h3>Defend the black hole</h3>
+<p>Zoom out fully or select Defense. Zoom into the black hole or tap it to return. The first edge starts a 35-second countdown. Waves continue in both views. The menu pauses both.</p>
+<p>Each recipe sends 25% of production to the shipyard by default. In Defense choose a ship allocation for each recipe. Launch a ship for 3,000 stored units, or a scout for 6 Resource 00. Ships fire automatically. Retire a ship to free a slot.</p>
+<p>Red to yellow ships hit groups, green to cyan pierce armor and blue to violet fire rapidly. Matching the wave gives extra range and damage. More sides, rarity and distinct ingredients improve ships. Composites combine weapons. Contact damages ships. Each breach costs one integrity, or two for armor. At zero the run ends.</p>
 <h3>World seed</h3>
 <p>Enter a name and press Return. Copy the URL to share the starting world. For custom rules, try</p>
 <code>Prism|0,60,120,240,300|3,4,6,9|2</code>
 <p>Use a name, hue angles (0–359), side counts (3–12) and a power (0–6). Earlier hues and higher side counts are more common. Zero gives equal weights.</p>
 <p>Rarity runs from Common through Uncommon, Rare and Epic to Mythic. Inspect a cell to see its odds.</p>
 </dialog>
-<script src="world.js"></script><script src="audio.js"></script><script src="graph.js"></script><script src="game.js"></script>
+<script src="world.js"></script><script src="audio.js"></script><script src="graph.js"></script><script src="defense.js"></script><script src="orbit.js"></script><script src="game.js"></script><script src="shipyard.js"></script>
 </body></html>

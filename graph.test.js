@@ -137,3 +137,10 @@ const divided=maintenance(board,split,[
 assert.deepEqual(divided.weakest,['c','d']);
 assert.equal(divided.upkeep,networkLength(board,split)/3500);
 console.log('Upkeep, rarity, failure priority, reserve exhaustion and recovery passed');
+const {fracture,collapseDelay}=require('./graph');
+const chain=Array.from({length:20},(_,i)=>[String(i),String(i+1)]);
+assert.deepEqual([0,1,2,3].map(collapseDelay),[6,4,2,2]);
+assert.deepEqual([0,1,2,3].map(n=>fracture(chain,chain[9],n).size),[3,6,12,12]);
+assert.equal(fracture([...chain,['x','y']],chain[0],2).has(chain[15]),false);
+assert.equal(fracture(chain.slice(0,2),chain[0],2).size,2);
+console.log('Connected cascading failure and acceleration passed');

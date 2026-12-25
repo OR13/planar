@@ -57,10 +57,12 @@ let initialScale, world, visible=[], frameKey, radius, steps;
 const captured=new Map(), historyOfMoves=[], edits=[];
 const startingPath=40, unitsPerPath=10;
 let white=0, whiteRate=0, upkeep=0, damage=0, weakest=null;
+let stage=0, threatened=new Set();
 let paused=document.hidden;
 function pauseClock() {
   lastCredit=performance.now();
-  paused=document.hidden||menu.open;
+  startedAt=lastCredit;
+  paused=document.hidden||menu.open||!battle.integrity;
 }
 document.addEventListener('visibilitychange',pauseClock);
 function showWhite() {
@@ -83,6 +85,7 @@ const pathLength=edges=>networkLength(cells,edges)/100;
 function showPath() {
   const remaining=Math.max(0,capacity-built);
   const cost=$('#draftCost');
+  $('#play').classList.toggle('drawingPath',draftCost>0);
   cost.classList.toggle('short',draftCost>remaining+1e-8);
   const preview=draftCost?'Cost  '+draftCost.toFixed(2)+' / '+remaining.toFixed(2)+' path':'';
   if(cost.textContent!==preview) cost.textContent=preview;
@@ -92,6 +95,7 @@ function credit() {
   // Production is simulation time, independent of visible sprites or FPS.
   const elapsed=paused?0:(now-lastCredit)/1000;
   capacity+=pathRate*elapsed;
+  for(const slot of stores.values()) slot.amount+=slot.rate*slot.share*elapsed;
   const state=advanceReserve(white,damage,whiteRate-upkeep,elapsed);
   white=state.amount;
   damage=state.damage;
@@ -102,9 +106,10 @@ function credit() {
 function showRisk() {
   const deficit=upkeep-whiteRate;
   const seconds=deficit>1e-9?white/deficit:Infinity;
-  const level=damage/failureTime;
+  const delay=collapseDelay(stage);
+  const level=Math.min(1,damage/delay);
   const warning=$('#risk');
-  const text=level?'Edge failure in '+Math.ceil(failureTime-damage)+'s · Shorten the graph':
+  const text=level?'Collapse in '+Math.max(1,Math.ceil(delay-damage))+'s · '+threatened.size+(threatened.size===1?' edge':' edges'):
     seconds<=10?'Reserve empty in '+Math.ceil(seconds)+'s':'';
   if(warning.textContent!==text) warning.textContent=text;
   const line=$('#weak');
@@ -115,7 +120,9 @@ function showRisk() {
   sound?.tension(Math.max(0,1-seconds/15)*.45+level*.55);
 }
 function failEdge() {
-  const remaining=links.filter(e=>e!==weakest);
+  drag=null;
+  const count=threatened.size;
+  const remaining=links.filter(e=>!threatened.has(e));
   const bins=loopBins(cells,remaining,captured);
   const lost=[];
   for(const [id,c] of captured) {
@@ -124,15 +131,20 @@ function failEdge() {
     captured.delete(id);
   }
   damage=0;
+  const priorStage=stage;
+  stage=Math.min(2,stage+1);
   whiteRate=upkeep=pathRate=0; // The old graph was settled by tick().
   replaceEdges(remaining,home);
   edits.at(-1).lost=lost;
-  notify(lost.length?'Loop opened. Production lost.':'An edge failed.');
+  edits.at(-1).priorStage=priorStage;
+  notify(count+(count===1?' edge lost':' edges lost')+(lost.length?' · '+lost.length+' cells released':''));
+
 }
 function tick() {
   if(paused) return;
   credit();
-  if(damage>=failureTime && weakest && !drag) failEdge();
+  if(damage>=collapseDelay(stage) && weakest) failEdge();
+  updateHUD();
   showRisk();
 }
 setInterval(tick,250);
@@ -155,13 +167,15 @@ function inventory(bins) {
   upkeep=budget.upkeep;
   weakest=budget.weakest;
   const net=whiteRate-upkeep;
-  if(net>=-1e-9) damage=0;
+  if(net>=-1e-9) stage=damage=0;
+  threatened=fracture(links,net< -1e-9?weakest:null,stage);
   $('#commonLoops').textContent=loopLabel(products.reduce((sum,g)=>sum+g.loops,0));
   $('#upkeep').textContent='−'+upkeep.toFixed(2)+'/s';
   $('#net').textContent='Net '+(net< -1e-9?'−':'+')+Math.abs(net).toFixed(2)+'/s';
   $('#net').classList.toggle('deficit',net< -1e-9);
   $('#commonRate').textContent='+'+whiteRate.toFixed(2)+'/s';
-  pathRate=products.reduce((sum,g)=>sum+g.pathRate,0);
+  syncStores(products);
+  pathRate=products.reduce((sum,g)=>sum+g.pathRate*(1-stores.get(g.key).share),0);
   showPath();
   $('#empty').hidden=!!products.length;
   $('#resources').innerHTML=products.map((item,index)=>{
@@ -172,7 +186,7 @@ function inventory(bins) {
     const source=loopLabel(item.loops);
     return `<section class="item"><div><strong>${name}</strong><small>${source}</small></div>
       ${parts}<div class="production"><span>+${item.rate.toFixed(2)}/s</span>
-      <span>×${+item.multiplier.toFixed(2)} → ${+item.pathRate.toPrecision(3)} path/s</span></div></section>`;
+      <span>×${+item.multiplier.toFixed(2)} → ${+(item.pathRate*(1-stores.get(item.key).share)).toPrecision(3)} path/s</span></div></section>`;
   }).join('');
 }
 function toggleInventory() {
@@ -377,6 +391,9 @@ function load(name) {
   catch(err) { input.setCustomValidity(err.message); input.reportValidity(); return; }
   input.setCustomValidity('');
   seed=input.value=name;
+  drag=null;
+  resetBattle(seed);
+  paused=document.hidden;
   if(menu.open) menu.close();
   $('#hint').textContent='';
   const url=new URL(location.href);
@@ -388,7 +405,7 @@ function load(name) {
   historyOfMoves.length=0;
   edits.length=0;
   white=8;
-  whiteRate=upkeep=damage=0;
+  stage=whiteRate=upkeep=damage=0;
   weakest=null;
   capacity=startingPath;
   built=pathRate=draftCost=0;
@@ -420,20 +437,20 @@ function render() {
   const bins=loopBins(cells,links,captured);
   inventory(bins);
   owned=new Set([home,...links.flat()]);
+  if(links.length) battle.started=true;
   drawGraph();
   updateScore();
   stream(true);
 }
 // Only rebuild the static SVG when the graph changes.
 function drawGraph() {
-  const stressed=upkeep>whiteRate+1e-9?weakest:null;
   const segment=([a,b])=>{
     const p=cells[a], q=cells[b];
     return `M${p.x},${p.y}L${q.x},${q.y}`;
   };
-  const lines=links.filter(e=>e!==stressed).map(segment);
+  const lines=links.filter(e=>!threatened.has(e)).map(segment);
   $('#edges').setAttribute('d',lines.join(''));
-  $('#weak').setAttribute('d',stressed?segment(stressed):'');
+  $('#weak').setAttribute('d',[...threatened].map(segment).join(''));
   $('#weak').removeAttribute('style');
   showRisk();
   $('#nodes').innerHTML=[...owned].map(id=>{
@@ -489,6 +506,11 @@ function view() {
 }
 function center() {const p=cells[selected];cx=p.x;cy=p.y;view();}
 function zoom(factor,x=0,y=0) {
+  if(defending||drag||!battle.integrity) return;
+  if(factor<1 && scale*factor<=minScale()) {
+    switchScene(true);
+    return;
+  }
   const old=scale;
   scale=Math.max(minScale(),Math.min(3,scale*factor));
   radius=Math.max(radius,870+145*Math.floor(Math.log2(initialScale/scale)*2+.00001));
@@ -756,6 +778,7 @@ map.onfocusin=e=>{
   }
 };
 map.onkeydown=e=>{
+  if(!battle.integrity) return;
   if(e.key==='+'||e.key==='=') zoom(1.3);
   if(e.key==='-') zoom(1/1.3);
   if((e.key==='Enter'||e.key===' ')&&e.target.dataset.id) {
@@ -766,7 +789,7 @@ $('#zoomIn').onclick=()=>zoom(1.3);
 $('#center').onclick=center;
 $('#zoomOut').onclick=()=>zoom(1/1.3);
 function undo() {
-  if(drag || (!links.length && !edits.length)) return;
+  if(!battle.integrity || drag || (!links.length && !edits.length)) return;
   if(menu.open) menu.close();
   if(edits.at(-1)?.length===links.length) {
     const previous=edits.pop();
@@ -775,7 +798,8 @@ function undo() {
     for(const c of previous.added) captured.delete(c.id);
     if(previous.lost) {
       for(const c of previous.lost) captured.set(c.id,c);
-      damage=failureTime-3;
+      stage=previous.priorStage;
+      damage=collapseDelay(stage)-2;
     }
     selected=previous.selected;
     for(const p of previous.points) cells[p.id]=p;
@@ -811,7 +835,3 @@ $('#resume').onclick=$('#close').onclick=()=>menu.close();
 input.oninput=()=>input.setCustomValidity('');
 $('form').onsubmit=e=>{e.preventDefault();load(input.value.trim());};
 window.onresize=view;
-
-load(new URL(location.href).searchParams.get('seed')||'Terra');
-if(!cells) load('Terra');
-startSound();

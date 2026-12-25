@@ -464,7 +464,28 @@ if(typeof module!=='undefined') Object.assign(module.exports,{loopProducts,colla
 // Resource 00 pays for physical length, including inter-loop connectors.
 // Rank exposed edges by perimeter per unit of loop income. Protect shared
 // boundaries, and let an unproductive tip fail before opening any loop.
-const pathPerUnit=35, failureTime=14;
+const pathPerUnit=35, failureTime=6;
+function collapseDelay(stage) {return Math.max(2,failureTime-2*stage);}
+// Expand through incident edges only, so the dashed warning exactly
+// covers the next connected break, even across junctions.
+function fracture(edges,weakest,stage) {
+  const broken=new Set();
+  if(!weakest) return broken;
+  const limit=3*2**Math.min(stage,2);
+  const incident=new Map();
+  for(const edge of edges) for(const id of edge) {
+    if(!incident.has(id)) incident.set(id,[]);
+    incident.get(id).push(edge);
+  }
+  broken.add(weakest);
+  for(const edge of broken) for(const id of edge) {
+    for(const neighbor of incident.get(id)) {
+      broken.add(neighbor);
+      if(broken.size>=limit) return broken;
+    }
+  }
+  return broken;
+}
 function maintenance(points,edges,bins) {
   const adj=adjacency(edges), support=new Map();
   let income=0;
@@ -500,4 +521,4 @@ function advanceReserve(amount,damage,net,seconds) {
   const uncovered=Math.max(0,seconds-amount/(-net));
   return {amount:Math.max(0,amount+net*seconds),damage:Math.min(failureTime,damage+uncovered)};
 }
-if(typeof module!=='undefined') Object.assign(module.exports,{maintenance,advanceReserve,failureTime});
+if(typeof module!=='undefined') Object.assign(module.exports,{maintenance,advanceReserve,failureTime,fracture,collapseDelay});
