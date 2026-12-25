@@ -5,14 +5,14 @@ function rules(seed) {
     if (!raw) return defaults;
     const values = raw.split(',').map(Number);
     if (!/^\d+(,\d+)*$/.test(raw) || new Set(values).size !== values.length ||
-        values.some(n => n < min || n > max)) throw Error('Check hues (0–359) and sides (3–12).');
+        values.some(n => n < min || n > max)) throw Error('Check hues (0–359) and sides (3–7).');
     return values;
   }
   if (!name.trim() || extra.length || !(+power >= 0 && +power <= 6) || !power.trim())
     throw Error('Use name|hues|sides|power with power from 0 to 6.');
   return {
     hues: list(colors, Array.from({length:20}, (_,i) => i*15), 0,359),
-    sides: list(shapes, [12,11,10,9,8,7,6,5,4,3], 3,12),
+    sides: list(shapes, [7,6,5,4,3], 3,7),
     power: +power
   };
 }

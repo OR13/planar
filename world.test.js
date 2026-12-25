@@ -1,7 +1,8 @@
 const assert=require('node:assert/strict');
 const {createWorld,rules,ORIGIN,COLS,ROWS}=require('./world');
 assert.throws(()=>rules('bad|360|3|2'));
-assert.throws(()=>rules('bad|30|13|2'));
+assert.throws(()=>rules('bad|30|8|2'));
+assert.deepEqual(rules('Terra').sides,[7,6,5,4,3]);
 assert.throws(()=>rules('bad|30|3|-1'));
 assert(createWorld('fixed|75|7|2').chunk(0,0).every(c=>!c.count || (c.hue===75 && c.sides===7)));
 const side=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
@@ -47,7 +48,8 @@ for(let n=0;n<40;n++){
       assert(c.count>=1 && c.count<=40);
       assert.equal(c.weight,Math.min(880,125*(c.count-4)));
       assert.equal(c.height,c.hue/285);
-      if(c.sides>=10) high++;
+      assert(c.sides>=3 && c.sides<=7);
+      if(c.sides>=6) high++;
       if(c.sides<=5) low++;
       if(c.rich) dense++;
       assert(c.rich?c.count>=32:c.count<=9);

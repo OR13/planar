@@ -2,31 +2,25 @@
 
 [Play Planar](https://or13.github.io/planar/)
 
-Drag from any white node.
-Trace a rough outline around a deposit. The preview follows nearby transit
-points and snaps to the network near the end of a loop. Release to build. Click or use Tab and Enter for single steps.
-Drag away from the graph to pan. Scroll to zoom. Use Menu → Undo last move or press ⌘Z / Ctrl+Z.
+Build a short tree connecting colored cells to the origin. Click a colored
+cell to add the shortest route from the connected tree. Drag from a white
+node to choose your own route. Click or use Tab and Enter for single steps.
+Drag empty ground to pan, scroll or pinch to zoom, and press ◎ to center.
 
-Right-click a graph point to remove it and its incident edges. Right-click
-the origin or its dangling trail to remove it and move the origin to the
-remaining graph. The last build point and points on loops are protected. Other branches remain in place,
-even if disconnected. Undo restores the point and its connections.
+Right-click a node to remove it. Removing the origin moves it to a surviving
+neighbor when possible. Detached branches still cost upkeep. Reconnect them
+to restore production. Undo restores a stroke or edit with ⌘Z or Ctrl+Z.
 
-## Capture and production
+## Cycles and branches
 
-Graph edges can only connect transit points and the origin. Close a loop to
-collect the colored cells whose centers lie inside. Overlapping loops count
-each cell once. Opening a loop stops its production.
+A cycle drains up to two Resource 00 immediately. The dashed cycle begins
+breaking after three seconds even with a full reserve. Cut a dashed edge
+with a right-click or use Tighten tree. Undo does not refund the penalty.
 
-Empty loops dissolve on release. Shared boundaries and paths needed to
-connect branches stay in place.
-
-Each loop produces one resource. Its identity comes from the distinct
-hue and side-count pairs inside it. A loop containing multiple types
-produces a composite, with no separate ingredient payouts. Identical
-combinations share a production rate. If loops nest, only the innermost loop
-counts each cell. Splitting a loop recalculates production and keeps
-the white path already produced. Ingredients sort by hue, then descending side count.
+Only directly connected resource cells generate materials. Every independent
+branch leaving the origin combines its connected cells into a recipe.
+A branch with multiple color–shape pairs yields one composite. Repeated
+recipes pool output. Redundant edges do not unlock effects.
 
 Each ingredient contributes `sides × polygon count × (1 + 0.08 × elevation)`
 units per second. Elevation is hue divided by the greater of 285 and the
@@ -35,19 +29,18 @@ of distinct ingredients. A pair runs at ⅛ speed and a triple at 1/27.
 
 ## Recipes and supply
 
-Separate loops give independent production. Mix distinct hue and side-count
-pairs within one loop for a slower composite. Each extra pair in that loop
-adds 0.75 Resource 00 per second. Special effects apply across the graph
-while any loop supplies them. Duplicate sources provide backup. The drag
-preview shows which effects would start or stop.
+Separate branches give independent production. Mix distinct hue and side-count
+pairs within one branch for a slower composite. Special effects apply across
+the graph while any branch supplies them. Duplicate sources provide backup.
+The drag preview shows which effects would start or stop.
 
 | Path length | Supply needed beyond this point | Effect |
 | --- | --- | --- |
 | 60 | Two distinct pairs anywhere | Diversity |
-| 100 | Two pairs in one loop | Composite production |
-| 135 | Alloy, two side counts in one loop | 20% lower base upkeep |
-| 165 | Lens, two hues at least 60° apart in one loop | 35% farther vision |
-| 210 | Capacitor, three pairs in one loop | Reserve capacity rises to 32 |
+| 100 | Two pairs on one branch | Composite production |
+| 135 | Alloy, two side counts on one branch | 20% lower base upkeep |
+| 165 | Lens, two hues at least 60° apart on one branch | 35% farther vision |
+| 210 | Capacitor, three pairs on one branch | Reserve capacity rises to 32 |
 
 Each missing supply costs an additional 1 Resource 00 per second per 70
 path above its threshold, prorated. The game skips requirements unavailable
@@ -58,7 +51,7 @@ if they were higher. Discoveries stay listed until restart.
 
 Start with 40 path. Every 100 world units of graph costs one path.
 Dragging previews the cost. A stroke that exceeds the available path
-after empty loops dissolve is rejected in full. Removing or shortening
+is rejected in full. Removing or shortening
 paths frees their length. There is no passive refill. Restart plays the
 same seed again and New seed starts a fresh world.
 
@@ -67,12 +60,12 @@ Resources immediately convert to white path. Every 400 units yield
 Composites use the average multiplier weighted by each ingredient’s
 production. On small screens choose Yield to see the rates.
 
-Right-click inside a loop or on open ground to optimize the whole graph.
-Multi-source A* reroutes paths between loops, letting connections move
-along their boundaries. The solver alternates these searches with inward
-shortcuts on every loop. It keeps endpoints, branch junctions and enclosed
-resources. This is a length-reducing heuristic, not a proof of global
-optimality. One undo restores the complete previous layout.
+Right-click open ground or use Tighten tree to reduce total length.
+The solver removes cycles with a minimum spanning forest, prunes unused
+transit tips when resource terminals are connected and compares this with a
+tree grown by repeatedly routing to the nearest outstanding terminal.
+It keeps the shorter network. This heuristic does not guarantee a global
+minimum with optional transit points. Rerouting can change branch recipes.
 
 ## Terrain and visibility
 
@@ -98,25 +91,24 @@ of the opening view. The center button returns to the selected point.
 
 The fog fades with distance from the nearest point on the controlled graph.
 Extending a branch reveals terrain and undoing it restores the fog.
-Enclosed colors stay illuminated and brighten slightly until the loop opens.
+Connected colors brighten slightly until disconnected.
 
 ## Resource 00
 
 Start with 8 units in reserve. Storage is capped at 20. Every 35 path consumes one unit per second,
-including branches, shared edges (charged once) and paths between loops.
-Each productive loop supplies one unit per second plus a bonus of 0.2 per
-rarity tier above Common, weighted by polygon count. Converting 10 units
-to one path spends that reserve.
+including detached branches. A connected deposit pays 0.36 per second
+plus 0.012 per connected polygon up to 20 polygons and an additional 0.1
+per rarity tier above Common. Cells in the same deposit share its base
+payment. Converting 10 units to one path spends that reserve.
 
 A deficit drains the reserve. At zero, up to three connected edges fail after
 six seconds. If the deficit continues, up to six break four seconds later,
 then up to twelve every two seconds. Cover upkeep to stop the cascade.
-The drag preview includes new income from enclosed deposits and shows
+The drag preview includes new income from connected deposits and shows
 how long the reserve and grace period will last. The sidebar shows how
 much length the current graph can sustain or needs to shed. Trim branches, tighten the graph or capture more colors.
-Open tips fail first, then exposed edges of loops with the most perimeter
-per unit of income. Longest edges break ties. A broken loop releases any
-cells no longer enclosed. Undoing a failure restores the section with two
+Detached edges and empty tips fail first. Any resources cut off from the
+origin stop producing. Undoing a failure restores the section with two
 seconds to act if the deficit remains.
 
 Upper tones drift out of tune as the reserve approaches zero. Opening the
@@ -131,11 +123,11 @@ Enter a name and press Return, then copy the URL. The seed reproduces
 the starting world. Progress lasts until you reload or change worlds.
 
 A seed can contain four fields separated by pipes, for example
-`Prism|0,60,120,240,300|3,4,6,9|2`.
+`Prism|0,60,120,240,300|3,4,6,7|2`.
 
 1. World name
 2. Distinct integer hues from 0 to 359, defaulting to 20 steps of 15° (0–285°)
-3. Distinct polygon side counts from 3 to 12, defaulting to that full range
+3. Distinct polygon side counts from 3 to 7, defaulting to that full range
 4. Power from 0 to 6, defaulting to 1.45
 
 Hues use seed order. Side counts are ranked from highest to lowest.
@@ -151,7 +143,7 @@ related value and gradient noise fields. A single world may omit rare pairs.
 Open index.html directly or run a local static server. Run `node world.test.js`
 to check deterministic generation, configuration, connectivity, spatial
 correlation and edge crossings. Run `node graph.test.js` and `node audio.test.js`
-for enclosure, resources, flow and music tests. No build step is required.
+for trees, resources, decay and music tests. No build step is required.
 
 world.js clips each region against weighted bisectors. A shared edge
 enables a straight connection between the two generating sites in the

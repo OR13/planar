@@ -24,7 +24,7 @@
   <image id="lights" x="-1000" y="-1000" width="3500" height="3100"/>
 </mask>
 </defs>
-<g mask="url(#fog)"><g id="terrain"></g><g id="network"><path id="edges"/><path id="weak"/><g id="nodes"/><g id="preview"/><circle id="selection" r="7"/></g></g>
+<g mask="url(#fog)"><g id="terrain"></g><g id="network"><path id="edges"/><path id="detached"/><path id="weak"/><g id="nodes"/><g id="preview"/><circle id="selection" r="7"/></g></g>
 </svg>
 <div id="risk"></div>
 <div id="draftCost"></div>
@@ -35,17 +35,18 @@
 <div class="sideTitle"><h2>Resources</h2><button id="hide" aria-label="Hide resources">×</button></div>
 <div class="bar"></div>
 <section class="item" id="resource0">
-<div><strong>Resource 00</strong><small id="commonLoops">0 loops</small></div>
+<div><strong>Resource 00</strong><small id="branchCount">0 branches</small></div>
 <div class="part"><svg width="20" height="20" aria-hidden="true"><path d="M2 10H18" stroke="white" stroke-width="2"/></svg><span>Reserve</span><span id="white">0</span></div>
 <div id="reserveTrack"><div id="reserveFill"></div></div>
 <div class="ledger"><span>Income</span><span id="commonRate">+0.00/s</span></div>
 <div class="ledger"><span>Upkeep</span><span id="upkeep">−0.00/s</span></div>
 <div class="production"><span id="net">+0.00/s</span><button id="convert" title="Spend 10 Resource 00 for one path" disabled>10 → 1 path</button></div>
 <div id="outlook"></div>
+<button id="prune">Tighten tree</button>
 </section>
 <section id="goal"><strong id="goalTitle"></strong><p id="goalText"></p><small id="discoveries"></small></section>
 <div id="resources"></div>
-<p id="empty">Surround colored cells to make more white path. Rarer colors and shapes give you more path per unit.</p>
+<p id="empty">Click a colored cell to connect it. Share branches to save path. Avoid loops.</p>
 </aside></div>
 <dialog><button id="close" aria-label="Close">×</button>
 <h2>Planar</h2>
@@ -62,25 +63,23 @@
 <p id="audioStatus" role="status">Brown noise plays here. On the map, each new edge adds a note. Branches add rhythm and loops add echoes.</p>
 <button id="resume">Return to map →</button>
 <h3>How to play</h3>
-<p>Drag from any white node to extend the graph. Trace a rough outline around a deposit. The preview follows nearby transit points and snaps closed near your starting path. Check the projected net rate before releasing. A negative rate spends your reserve. Release to build it. You can also click one step at a time.</p>
-<p>Connect back to the graph to surround colored cells. Right-click a point to remove it and its incident edges. Right-click the origin or its dangling trail to move the start to the remaining graph. Loop points are protected. Right-click inside a loop or on open ground to tighten the entire network. This shortens connections between loops while keeping resources enclosed. Undo restores the previous layout.</p>
-<p>You start with 40 white path. Longer routes cost more. Shortening a route returns the difference. If you run out before capturing a color, restart or try a new seed.</p>
-<p>Each loop makes one resource. Multiple colors or shapes make a slower composite. Two types produce at ⅛ of their combined rate, three at 1/27. Every 400 common units become one white path. Uncommon, rare, epic and mythic resources give 2, 3, 4 and 5 times as much.</p>
-<p>You start with 8 Resource 00 and can store up to 20. Every 35 path costs 1 per second. Each productive loop earns 1 per second plus a rarity bonus. Spend 10 for one extra path or save it for upkeep.</p>
-<p>When reserves run dry, the dashed section breaks after 6 seconds. Up to 3 edges fail first, then 6 after 4 seconds, then 12 every 2 seconds. Restore a nonnegative net rate to stop the cascade. Right-click open ground to tighten, prune a branch or close another loop. Open ends fail first, then inefficient loops. The menu pauses play.</p>
-<p>Enclosed colors brighten while the loop stays closed.</p>
+<p>Build a tree from the origin. Click a colored cell to route to it from the connected graph, or drag from a white point to choose a route. Only colored cells on the tree produce. Detached branches still cost upkeep.</p>
+<p>Right-click open ground to shorten the tree. Right-click a node to remove it. Closing a loop immediately costs 2 Resource 00 and starts a 3-second countdown. Cut a dashed edge or tighten the tree before the loop breaks. Undo restores the layout but does not refund the penalty.</p>
+<p>Start with 40 path. Reuse trunks and avoid detours. Longer trees cost more. Shortening a route returns the difference. Each branch leaving the origin combines its resources into one product. Two distinct pairs produce at ⅛ of their combined rate, three at 1/27. Every 400 common units become one path. Higher rarities give 2–5 times as much.</p>
+<p>Start with 8 Resource 00 and store up to 20. Each connected deposit pays upkeep income based on its rarity and connected polygon count. Every 35 path costs 1 per second. Spend 10 for one extra path or keep it in reserve.</p>
+<p>At zero reserve, a deficit breaks up to 3 edges after 6 seconds, 6 after 4 more seconds and then 12 every 2 seconds. Shorten the network or connect a new deposit to stop the cascade. The menu pauses play.</p>
 <div class="elevation"><span>Low</span><i></i><span>High</span></div>
 <p>Red marks the lowlands and violet the peaks. Polygons get fewer and darker toward each patch’s edge.</p>
 <p>Your graph lights the map. Extend a branch to see through the fog. The world has no outer edge. New chunks load as you explore. Zoom out to see farther, down to 25%.</p>
 <p>Drag away from the graph to pan. Scroll or use + and − to zoom. Press ◎ to center your selection. Tab through targets and press Enter to connect.</p>
 <h3>Recipes and supply</h3>
-<p>Each hue and side count makes a distinct pair. Every extra pair inside a loop adds 0.75 Resource 00 per second. Combine pairs inside one loop to discover materials. Their effects last while at least one loop makes the recipe. One loop can make several effects at once.</p>
+<p>Each hue and side count makes a distinct pair. Connect pairs on the same branch from the origin to discover materials. Their effects last while at least one connected branch makes the recipe.</p>
 <p>Alloy requires two different side counts and cuts base upkeep by 20%. Lens needs two hues at least 60° apart and extends vision by 35%. Capacitor needs three distinct pairs and increases reserve capacity from 20 to 32. Losing it discards any excess.</p>
 <p>As the graph grows, the sidebar shows the next missing supply. For every 70 path beyond its threshold, each missing supply costs an extra unit per second. The cost grows gradually and disappears when you restore the supply or shorten the network.</p>
 <h3>World seed</h3>
 <p>Enter a name and press Return. Copy the URL to share the starting world. For custom rules, try</p>
-<code>Prism|0,60,120,240,300|3,4,6,9|2</code>
-<p>Use a name, hue angles (0–359), side counts (3–12) and a power (0–6). Earlier hues and higher side counts are more common. Zero gives equal weights.</p>
+<code>Prism|0,60,120,240,300|3,4,6,7|2</code>
+<p>Use a name, hue angles (0–359), side counts (3–7) and a power (0–6). Earlier hues and higher side counts are more common. Zero gives equal weights.</p>
 <p>Rarity runs from Common through Uncommon, Rare and Epic to Mythic. Inspect a cell to see its odds.</p>
 </dialog>
 <script src="world.js"></script><script src="audio.js"></script><script src="graph.js"></script><script src="game.js"></script>

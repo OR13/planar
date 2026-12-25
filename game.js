@@ -54,7 +54,9 @@ $('#key').onchange=e=>sound?.tune(e.target.value);
 $('#volume').oninput=mix;
 document.addEventListener('visibilitychange',mix);
 let initialScale, world, visible=[], frameKey, radius, steps;
-const captured=new Map(), historyOfMoves=[], edits=[];
+let captured=new Map(), tree, cycleAge=0;
+const edits=[];
+const cycleDelay=3;
 const startingPath=40, unitsPerPath=10;
 let white=0, whiteRate=0, upkeep=0, damage=0, weakest=null;
 let stage=0, threatened=new Set();
@@ -76,8 +78,9 @@ function showWhite() {
   const length=Math.floor((supportedPath(whiteRate,supplies)-built)*10+1e-8)/10;
   const amount=Math.abs(length).toFixed(1);
   const message=net< -1e-9?'Cut '+amount+' path or add income. '+collapseETA(net)+'s to failure.':
-    built?amount+' more path supported':'Close a loop to cover upkeep.';
+    built?amount+' more path supported':'Connect a colored cell to start production.';
   if(outlook.textContent!==message) outlook.textContent=message;
+  if(tree?.cycles.length) outlook.textContent='Loop detected. Cut a dashed edge or tighten.';
   if($('#white').textContent!==label) $('#white').textContent=label;
   $('#convert').disabled=white<unitsPerPath;
 }
@@ -106,7 +109,7 @@ function showPath() {
   cost.classList.toggle('strained',deficit && draftCost<=remaining);
   const preview=estimate?'Path  '+draftCost.toFixed(2)+' / '+remaining.toFixed(2)+
     '\nNet  '+(deficit?'−':'+')+Math.abs(net).toFixed(2)+'/s'+
-    (deficit?' · '+collapseETA(net,estimate.limit)+'s to failure':' · Stable'):'';
+    (estimate.cycle?' · Unstable':deficit?' · '+collapseETA(net,estimate.limit)+'s to failure':' · Stable'):'';
   const text=preview+(estimate?.note?'\n'+estimate.note:'');
   if(cost.textContent!==text) cost.textContent=text;
 }
@@ -116,6 +119,7 @@ function credit() {
   const elapsed=paused?0:(now-lastCredit)/1000;
   capacity+=pathRate*elapsed;
   const state=advanceReserve(white,damage,whiteRate-upkeep,elapsed,supplies.limit);
+  if(tree?.cycles.length) cycleAge+=elapsed;
   white=state.amount;
   damage=state.damage;
   showWhite();
@@ -128,41 +132,34 @@ function showRisk() {
   const delay=collapseDelay(stage);
   const level=Math.min(1,damage/delay);
   const warning=$('#risk');
-  const text=level?'Collapse in '+Math.max(1,Math.ceil(delay-damage))+'s · '+threatened.size+(threatened.size===1?' edge':' edges'):
+  const loop=tree?.cycles.length;
+  const text=loop?'Loop · break in '+Math.max(1,Math.ceil(cycleDelay-cycleAge))+'s · Right-click to tighten':level?'Collapse in '+Math.max(1,Math.ceil(delay-damage))+'s · '+threatened.size+(threatened.size===1?' edge':' edges'):
     seconds<=10?'Reserve empty in '+Math.ceil(seconds)+'s':'';
   if(warning.textContent!==text) warning.textContent=text;
   const line=$('#weak');
-  if(deficit>1e-9) {
+  if(loop||deficit>1e-9) {
     line.style.strokeWidth=String(1.6-level);
-    line.style.strokeDasharray=level?(10-7*level)+' '+(2+5*level):'14 3';
+    line.style.strokeDasharray=loop?'5 4':level?(10-7*level)+' '+(2+5*level):'14 3';
   }
-  sound?.tension(Math.max(0,1-seconds/15)*.45+level*.55);
+  sound?.tension(loop?1:Math.max(0,1-seconds/15)*.45+level*.55);
 }
 function failEdge() {
   drag=null;
-  const count=threatened.size;
-  const remaining=links.filter(e=>!threatened.has(e));
-  const bins=loopBins(cells,remaining,captured);
-  const lost=[];
-  for(const [id,c] of captured) {
-    if(bins.some(bin=>bin.members.has(id))) continue;
-    lost.push(c);
-    captured.delete(id);
-  }
-  damage=0;
-  const priorStage=stage;
+  const loop=tree.cycles.length>0, count=captured.size;
+  const broken=loop?fracture([...tree.rim],tree.cycles[0],stage):threatened;
+  const remaining=links.filter(e=>!broken.has(e));
+  const prior=stage;
   stage=Math.min(2,stage+1);
-  whiteRate=upkeep=pathRate=0; // The old graph was settled by tick().
+  damage=cycleAge=0;
   replaceEdges(remaining,home);
-  edits.at(-1).lost=lost;
-  edits.at(-1).priorStage=priorStage;
-  notify(count+(count===1?' edge lost':' edges lost')+(lost.length?' · '+lost.length+' cells released':''));
-
+  edits.at(-1).priorStage=prior;
+  const lost=count-captured.size;
+  notify(broken.size+' edges lost'+(lost?' · '+lost+' resources disconnected':''));
 }
 function tick() {
   if(paused) return;
   credit();
-  if(damage>=collapseDelay(stage) && weakest) failEdge();
+  if(tree.cycles.length?cycleAge>=cycleDelay:damage>=collapseDelay(stage)&&weakest) failEdge();
   showRisk();
 }
 setInterval(tick,250);
@@ -173,33 +170,35 @@ function icon(g) {
   }).join(' ');
   return `<svg width="20" height="20" viewBox="0 0 32 32"><polygon points="${pts}" fill="hsl(${g.hue} 85% 60%)"/></svg>`;
 }
-function loopLabel(count) {
-  return count+' loop'+(count===1?'':'s');
+function branchLabel(count) {
+  return count+' branch'+(count===1?'':'es');
 }
-function inventory(bins) {
+function inventory() {
   credit();
-  const products=loopProducts(cells,links,captured,bins);
-  built=pathLength(links);
-  const budget=maintenance(cells,links,bins??[]);
-  whiteRate=budget.income;
-  supplies=supply(products,config);
+  tree=analyzeTree(cells,links,home,config);
+  if(!tree.cycles.length) cycleAge=0;
+  captured=tree.claims;
+  const products=tree.products;
+  built=tree.length;
+  whiteRate=tree.income;
+  supplies=tree.supplies;
   white=Math.min(white,supplies.limit);
   radius=baseRadius*supplies.sight;
-  upkeep=operatingCost(built,supplies);
+  upkeep=tree.upkeep;
+  weakest=tree.weakest;
   const gap=supplies.goals[0];
   const penalty=upkeep-built*supplies.factor/pathPerUnit;
   const goal=$('#goal');
   goal.classList.toggle('deficit',penalty>1e-9);
   $('#goalTitle').textContent=gap?(penalty>1e-9?'Missing supply · +'+penalty.toFixed(2)+'/s upkeep':'Before '+gap.at+' path'):'All supplies active';
-  $('#goalText').textContent=gap?gap.label:'Keep your recipes enclosed.';
+  $('#goalText').textContent=gap?gap.label:'Keep your branches connected.';
   for(const name of supplies.active) discovered.add(name);
   $('#discoveries').textContent=[...discovered].map(name=>supplies.active.has(name)?name:name+' (offline)').join(' · ');
-  weakest=budget.weakest;
   const net=whiteRate-upkeep;
   if(net>=-1e-9) stage=damage=0;
-  threatened=fracture(links,net< -1e-9?weakest:null,stage);
+  threatened=tree.cycles.length?tree.rim:fracture(links,net< -1e-9?weakest:null,stage);
   showWhite();
-  $('#commonLoops').textContent=loopLabel(products.reduce((sum,g)=>sum+g.loops,0));
+  $('#branchCount').textContent=branchLabel(products.reduce((sum,g)=>sum+g.branches,0));
   $('#upkeep').textContent='−'+upkeep.toFixed(2)+'/s';
   $('#net').textContent='Net '+(net< -1e-9?'−':'+')+Math.abs(net).toFixed(2)+'/s';
   $('#net').classList.toggle('deficit',net< -1e-9);
@@ -212,11 +211,10 @@ function inventory(bins) {
     const parts=item.ingredients.map(g=>
       `<div class="part">${icon(g)}<span>${g.hue}° · ${g.sides} sides</span><span>${g.tier}</span></div>`
     ).join('');
-    const source=loopLabel(item.loops);
+    const source=branchLabel(item.branches);
     const effects=recipes(item.ingredients).map(name=>`<p class="effect">${name} · ${materials[name]}</p>`).join('');
-    const support=.75*(item.ingredients.length-1)*item.loops;
     return `<section class="item"><div><strong>${name}</strong><small>${source}</small></div>
-      ${parts}${effects}${support?`<p class="effect">+${support.toFixed(2)} Resource 00/s</p>`:''}<div class="production"><span>+${item.rate.toFixed(2)}/s</span>
+      ${parts}${effects}<div class="production"><span>+${item.rate.toFixed(2)}/s</span>
       <span>×${+item.multiplier.toFixed(2)} → ${+item.pathRate.toPrecision(3)} path/s</span></div></section>`;
   }).join('');
 }
@@ -355,10 +353,6 @@ function stream(force=false) {
     for(let x=Math.floor(x0/1500);x<=Math.floor(x1/1500);x++)
       for(let y=Math.floor(y0/1100);y<=Math.floor(y1/1100);y++) include(x,y);
   }
-  // Keep the interiors of large loops lit beyond the edge reveal radius.
-  for(const c of captured.values()) {
-    if(c.x>=left-pad && c.x<=right+pad && c.y>=top-pad && c.y<=bottom+pad) retained[c.id]=c;
-  }
   cells=retained;
   visibility();
   visible=Object.values(cells).filter(c=>{
@@ -386,7 +380,6 @@ function edgePath([a,b]) {
 function visibility() {
   const distances=new Float32Array(fog.width*fog.height).fill(radius**2);
   const segments=[[home,home],...links];
-  for(const id of captured.keys()) if(cells[id]) segments.push([id,id]);
   for(const [a,b] of segments) {
     const p=cells[a], q=cells[b];
     const dx=q.x-p.x, dy=q.y-p.y, length2=dx*dx+dy*dy||1;
@@ -436,7 +429,7 @@ function load(name) {
   home=ORIGIN;
   links=[];
   captured.clear();
-  historyOfMoves.length=0;
+  tree=null;cycleAge=0;
   edits.length=0;
   white=8;
   stage=whiteRate=upkeep=damage=0;
@@ -446,11 +439,11 @@ function load(name) {
   lastCredit=performance.now();
   $('#play').classList.remove('open');
   $('#inventory').setAttribute('aria-expanded','false');
-  inventory();
   elements.clear();
   $('#terrain').replaceChildren();
   cells=Object.fromEntries(world.chunk(0,0).map(c=>[c.id,c]));
   owned=new Set([home]);
+  inventory();
   drawGraph();
   frameKey=null;
   updateScore();
@@ -459,7 +452,7 @@ function load(name) {
   center();
 }
 function targets(from) {
-  const set=new Set(cells[from].neighbors.filter(id=>cells[id] && !cells[id].count));
+  const set=new Set(cells[from].neighbors.filter(id=>cells[id]));
   for(const [a,b] of links) {
     if(a===from) set.delete(b);
     if(b===from) set.delete(a);
@@ -467,8 +460,7 @@ function targets(from) {
   return set;
 }
 function render() {
-  const bins=loopBins(cells,links,captured);
-  inventory(bins);
+  inventory();
   owned=new Set([home,...links.flat()]);
   drawGraph();
   updateScore();
@@ -480,14 +472,16 @@ function drawGraph() {
     const p=cells[a], q=cells[b];
     return `M${p.x},${p.y}L${q.x},${q.y}`;
   };
-  const lines=links.filter(e=>!threatened.has(e)).map(segment);
+  const lines=links.filter(e=>!threatened.has(e)&&tree.reached.has(e[0])).map(segment);
+  $('#detached').setAttribute('d',links.filter(e=>!threatened.has(e)&&!tree.reached.has(e[0])).map(segment).join(''));
   $('#edges').setAttribute('d',lines.join(''));
+  $('#weak').classList.toggle('cycle',!!tree.cycles.length);
   $('#weak').setAttribute('d',[...threatened].map(segment).join(''));
   $('#weak').removeAttribute('style');
   showRisk();
   $('#nodes').innerHTML=[...owned].map(id=>{
     const p=cells[id];
-    return `<circle cx="${p.x}" cy="${p.y}" r="3.5"/>`;
+    return `<circle cx="${p.x}" cy="${p.y}" r="${id===home?6:3.5}" opacity="${tree.reached.has(id)?1:.35}"/>`;
   }).join('');
 }
 function draw() {
@@ -505,25 +499,30 @@ function draw() {
       }
     }
     el.classList.toggle('claimed',captured.has(c.id));
-    el.classList.toggle('target',mine||next);
-    el.setAttribute('tabindex',mine||next?'0':'-1');
-    el.setAttribute('aria-disabled',String(!mine&&!next));
+    el.classList.toggle('target',mine||next||c.count>0);
+    el.setAttribute('tabindex',mine||next||c.count>0?'0':'-1');
+    el.setAttribute('aria-disabled',String(!mine&&!next&&!c.count));
     el.setAttribute('aria-pressed',String(mine||captured.has(c.id)));
   }
   preview();
-  $('#undo').disabled=!links.length&&!edits.length;
-  $('#score').textContent=`${links.length} edge${links.length===1?'':'s'} · ${captured.size} enclosed`;
+  $('#undo').disabled=!edits.length;
+  $('#prune').disabled=!links.length;
+  $('#score').textContent=`${links.length} edge${links.length===1?'':'s'} · ${captured.size} connected`;
 }
 function choose(id) {
-  if(!cells[id] || cells[id].count) {
-    notify('Surround colored cells to capture them.');
-    return;
-  }
+  if(!cells[id]) return;
   if(steps.has(id)) {
     addPath([selected,id]);
-  } else if(owned.has(id)) {
+  } else if(owned.has(id)&&(tree.reached.has(id)||!cells[id].count)) {
     selected=id;
     draw();
+  } else if(cells[id].count) {
+    const route=shortestPath(cells,tree.reached,new Set([id]),(capacity-built)*100+.001,n=>{
+      if(tree.reached.has(n)) return false;
+      ensureSite(n);return true;
+    });
+    if(!route) return notify('Not enough path to reach that deposit.');
+    addPath(route);
   } else return;
   const {x,y}=cells[id];
   if(Math.abs(x-cx)*scale>map.clientWidth/2-80 || Math.abs(y-cy)*scale>map.clientHeight/2-80) center();
@@ -553,31 +552,23 @@ map.onwheel=e=>{
 };
 function preview(id) {
   if(drag?.build && drag.moved) {
-    const path=drag.path.concat(drag.snap);
+    const path=drag.path;
     const key=path.join('/');
     if(drag.estimate?.key!==key) {
-      // Open strokes cannot change income. Only simulate topology on closure.
-      let cost=pathLength(asEdges(path)),income=whiteRate,projected=supplies;
-      if(drag.closed||drag.snap.length) {
-        const plan=planStroke(path);
-        cost=pathLength(plan.next)-built;
-        const bins=loopBins(cells,plan.next,plan.claims);
-        income=maintenance(cells,plan.next,bins).income;
-        projected=supply(loopProducts(cells,plan.next,plan.claims,bins),config);
-      }
+      const projected=analyzeTree(cells,links.concat(asEdges(path)),home,config);
       const changes=[];
-      for(const name of projected.active) if(!supplies.active.has(name)) changes.push('+'+name);
-      for(const name of supplies.active) if(!projected.active.has(name)) changes.push('−'+name);
-      const gap=projected.goals[0];
-      if(gap&&built+cost>gap.at) changes.push(gap.label);
-      drag.estimate={key,cost,net:income-operatingCost(built+cost,projected),note:changes.join(' · '),limit:projected.limit};
+      for(const name of projected.supplies.active) if(!supplies.active.has(name)) changes.push('+'+name);
+      for(const name of supplies.active) if(!projected.supplies.active.has(name)) changes.push('−'+name);
+      if(projected.cycles.length>tree.cycles.length) changes.push('Loop · −2 reserve · breaks in 3s');
+      drag.estimate={key,cost:projected.length-built,net:projected.income-projected.upkeep,note:changes.join(' · '),
+        cycle:!!projected.cycles.length,limit:projected.supplies.limit};
     }
   }
   draftCost=drag?.estimate?.cost??0;
   showPath();
   let marker=cells[selected];
   if(drag?.build && drag.moved) {
-    const path=drag.path.concat(drag.snap);
+    const path=drag.path;
     const coords=path.map(id=>cells[id]);
     const line=coords.map((p,i)=>{
       if(!i) return 'M'+p.x+','+p.y;
@@ -586,7 +577,7 @@ function preview(id) {
       return `L${.8*p.x+.2*a.x},${.8*p.y+.2*a.y}Q${p.x},${p.y} ${.8*p.x+.2*b.x},${.8*p.y+.2*b.y}`;
     }).join('');
     const tip=cells[path.at(-1)];
-    const ghost=drag.snap.length?'':`<line x1="${tip.x}" y1="${tip.y}" x2="${drag.last.x}" y2="${drag.last.y}"/>`;
+    const ghost=drag.closed?'':`<line x1="${tip.x}" y1="${tip.y}" x2="${drag.last.x}" y2="${drag.last.y}"/>`;
     $('#preview').innerHTML=`<path class="drawing" d="${line}"/>${ghost}`;
     marker=tip;
   } else $('#preview').innerHTML=steps.has(id)?edgePath([selected,id]):'';
@@ -600,35 +591,21 @@ function ensureSite(id) {
   for(const c of world.chunk(Math.floor(i/COLS),Math.floor(j/ROWS))) cells[c.id]=c;
 }
 function pull() {
-  const result=tightenNetwork(cells,links,home,captured,ensureSite);
-  if(!result) {
-    notify('No shorter route found.');
-    return;
-  }
-  const remaining=[...new Set(result.edges.flat())];
-  const nearest=remaining.reduce((a,b)=>distance(cells[a],cells[selected])<distance(cells[b],cells[selected])?a:b);
-  replaceEdges(result.edges,nearest);
-  notify('Network tightened. Undo to restore it.');
+  const next=optimizeTree(cells,links,home,ensureSite);
+  const saved=built-pathLength(next);
+  if(saved<.00001) return notify('No shorter tree found.');
+  replaceEdges(next,home);
+  notify('Tree tightened · '+saved.toFixed(2)+' path recovered.');
 }
-
-// Topology edits retain captures. Store the previous graph as one undo
-// step, including points that could leave the streaming terrain cache.
-function replaceEdges(next,fallback,added=[],focus=selected,nextHome=home) {
-  edits.push({links,selected,home,added,points:[...owned].map(id=>cells[id]),
-    history:historyOfMoves.slice(),length:next.length});
+function replaceEdges(next,fallback,focus=selected,nextHome=home) {
+  edits.push({links,selected,home,points:[...owned].map(id=>cells[id])});
   home=nextHome;
   links=next;
-  historyOfMoves.length=0;
-  for(const cycle of faces(cells,links)) historyOfMoves.push({cycle,found:[]});
   selected=focus===home || links.flat().includes(focus)?focus:fallback;
   render();
 }
 function removePoint(id) {
   if(!links.length) return notify('This is your last build point.');
-  // The recorded cycles cover every edge that belongs to a loop,
-  // including edges shared between faces and junctions with tails.
-  if(historyOfMoves.some(move=>move.cycle.includes(id)))
-    return notify('Points on a loop are protected.');
   const remaining=links.filter(([a,b])=>a!==id && b!==id);
   const survivors=new Set(remaining.flat());
   const neighbors=links.filter(edge=>edge.includes(id)).flat().filter(n=>n!==id);
@@ -636,7 +613,7 @@ function removePoint(id) {
   // For the last edge the opposite endpoint becomes the sole build point.
   const neighbor=neighbors.find(n=>survivors.has(n));
   const anchor=id!==home?home:neighbor??remaining[0]?.[0]??neighbors[0];
-  replaceEdges(remaining,neighbor??anchor,[],selected,anchor);
+  replaceEdges(remaining,neighbor??anchor,selected,anchor);
   notify('Point removed. Undo to restore it.');
 }
 map.oncontextmenu=e=>{
@@ -647,6 +624,14 @@ map.oncontextmenu=e=>{
   for(const id of owned) {
     const d=Math.hypot(point.x-cells[id].x,point.y-cells[id].y);
     if(d<distance) {closest=id;distance=d;}
+  }
+  if(!closest) for(const edge of tree.rim) {
+    const a=cells[edge[0]],b=cells[edge[1]],dx=b.x-a.x,dy=b.y-a.y;
+    const t=Math.max(0,Math.min(1,((point.x-a.x)*dx+(point.y-a.y)*dy)/(dx*dx+dy*dy)));
+    if(Math.hypot(point.x-a.x-t*dx,point.y-a.y-t*dy)<Math.min(22,10/scale)) {
+      replaceEdges(links.filter(e=>e!==edge),home);
+      return notify('Loop cut.');
+    }
   }
   // A tiny origin spur can be easier to hit along its line.
   if(!closest) {
@@ -664,59 +649,31 @@ map.oncontextmenu=e=>{
 function worldPoint(e) {
   return new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM().inverse());
 }
-// Preview and commit use the same topology, including empty loop removal.
-// Work on copies so a draft can never produce income or alter Undo.
-function planStroke(path) {
-  const edges=links.slice(), sites=new Set(owned), claims=new Map(captured);
-  const moves=[];
-  let closed=false;
-  for(const [a,b] of asEdges(path)) {
-    const cycle=sites.has(b)?closeCycle(edges,a,b):[];
-    const found=cycle.length?harvest(world,cycle.map(v=>cells[v]),claims):[];
-    if(cycle.length) closed=true;
-    moves.push({cycle,found});
-    edges.push([a,b]);
-    sites.add(b);
-    for(const c of found) claims.set(c.id,c);
-  }
-  const next=closed?collapseEmpty(cells,edges,home,claims):edges;
-  return {next,claims,moves,collapsed:next!==edges};
-}
 function addPath(path) {
-  const {next,moves,collapsed}=planStroke(path);
+  if(path.length<2) return;
   credit();
+  const next=links.concat(asEdges(path));
   const need=pathLength(next)-capacity;
   if(need>1e-8) {
-    notify('Short by '+(Math.ceil(need*100)/100).toFixed(2)+' path.'+(pathRate?'':' Restart or try a new seed.'));
-    draw();
-    return;
+    notify('Short by '+(Math.ceil(need*100)/100).toFixed(2)+' path.');
+    draw();return;
   }
-  const added=moves.flatMap(move=>move.found);
-  for(const c of added) captured.set(c.id,c);
-  const gain=added.length;
-  if(collapsed) {
-    const survivors=new Set([home,...next.flat()]);
-    const tip=path.findLast(id=>survivors.has(id))??home;
-    if(next.length===links.length && next.every((edge,i)=>edge===links[i])) {
-      selected=tip;
-      render();
-    } else {
-      replaceEdges(next,tip,added,tip);
-    }
-    notify(gain?'Empty loops dissolved. Colored cells captured.':'Empty loop dissolved.');
-    return;
+  const before=captured.size, cycles=tree.cycles.length;
+  replaceEdges(next,home,path.at(-1));
+  const added=tree.cycles.length-cycles;
+  if(added>0) {
+    white=Math.max(0,white-added*2);
+    showWhite();
+    notify('Cycle formed · reserve drained.');
+  } else if(captured.size>before) {
+    const n=captured.size-before;
+    notify('Connected '+n+' resource cell'+(n===1?'':'s')+'.');
   }
-  links=next;
-  for(const move of moves) historyOfMoves.push(move);
-  selected=path.at(-1);
-  if(gain) {notify(`Captured ${gain} colored cell${gain===1?'':'s'}.`);}
-  render();
 }
 function beginStroke(id,p) {
   drag.path=[owned.has(id)?id:selected];
   drag.used=new Set(links.map(([a,b])=>linkKey(a,b)));
   drag.visited=new Set(drag.path);
-  drag.snap=[];
   if(steps.has(id)&&!owned.has(id)) extendStroke(id);
   trace(p);
 }
@@ -732,6 +689,7 @@ function extendStroke(id) {
   return true;
 }
 function approach(p) {
+  if(drag.closed) return;
   const tip=drag.path.at(-1), start=cells[tip];
   const d=distance(start,p);
   if(d<29) return;
@@ -739,20 +697,20 @@ function approach(p) {
   let next, best=d-13;
   for(const id of start.neighbors) {
     ensureSite(id);
-    if(cells[id].count || drag.used.has(linkKey(tip,id))) continue;
+    if(drag.used.has(linkKey(tip,id))) continue;
     const gap=distance(p,cells[id]);
     if(gap<best && gap<86) {best=gap;next=id;}
   }
   if(next) {extendStroke(next);return;}
   if(d<115) return;
-  // Bridge gaps where a rough outline clips the colored terrain.
+  // Fill gaps in fast pointer strokes.
   let goal,nearest=85;
   const i=Math.floor(p.x/100),j=Math.floor(p.y/100);
   for(let u=i-1;u<=i+1;u++) for(let v=j-1;v<=j+1;v++) {
     const id=siteKey(u,v);
     ensureSite(id);
     const c=cells[id],gap=distance(c,p);
-    if(!c.count && gap<nearest && !drag.visited.has(id)) {goal=id;nearest=gap;}
+    if(gap<nearest && !drag.visited.has(id)) {goal=id;nearest=gap;}
   }
   if(!goal) return;
   const route=shortestPath(cells,[tip],new Set([goal]),d*2+155,(id,from)=>{
@@ -760,22 +718,7 @@ function approach(p) {
     ensureSite(id);
     return true;
   },q=>.5*Math.abs((q.x-start.x)*(p.y-start.y)-(q.y-start.y)*(p.x-start.x))/d);
-  if(route) for(const id of route.slice(1)) if(!extendStroke(id)) break;
-}
-function closure(p) {
-  if(drag.closed || drag.path.length<4) return [];
-  const tip=drag.path.at(-1), goals=new Set();
-  const tolerance=Math.min(145,Math.max(88,52/scale));
-  for(const id of [...owned,...drag.path.slice(0,-2)]) {
-    if(id!==tip && id!==drag.path.at(-3) && distance(cells[id],p)<=tolerance && !drag.used.has(linkKey(tip,id))) goals.add(id);
-  }
-  if(!goals.size) return [];
-  const route=shortestPath(cells,[tip],goals,240,(id,from)=>{
-    if(drag.used.has(linkKey(from,id))) return false;
-    ensureSite(id);
-    return goals.has(id)||(!drag.visited.has(id)&&!owned.has(id));
-  });
-  return route?.slice(1)??[];
+  if(route) for(const id of route.slice(1)) if(!extendStroke(id)||drag.closed) break;
 }
 function trace(p) {
   const dx=p.x-drag.last.x,dy=p.y-drag.last.y;
@@ -783,7 +726,6 @@ function trace(p) {
   for(let i=1;i<=samples;i++)
     approach({x:drag.last.x+dx*i/samples,y:drag.last.y+dy*i/samples});
   drag.last=p;
-  drag.snap=closure(p);
   preview();
 }
 map.onpointerdown=e=>{
@@ -809,7 +751,7 @@ map.onpointerup=e=>{
   if(!e.isPrimary||!drag) return;
   if(drag.moved && drag.build) {
     trace(worldPoint(e));
-    const path=drag.path.concat(drag.snap);
+    const path=drag.path;
     drag=null;
     addPath(path);
   } else {
@@ -834,36 +776,26 @@ map.onkeydown=e=>{
     e.preventDefault();choose(e.target.dataset.id);
   }
 };
+$('#prune').onclick=pull;
 $('#zoomIn').onclick=()=>zoom(1.3);
 $('#center').onclick=center;
 $('#zoomOut').onclick=()=>zoom(1/1.3);
 function undo() {
-  if(drag || (!links.length && !edits.length)) return;
+  if(drag || !edits.length) return;
   if(menu.open) menu.close();
-  if(edits.at(-1)?.length===links.length) {
-    const previous=edits.pop();
-    home=previous.home;
-    links=previous.links;
-    for(const c of previous.added) captured.delete(c.id);
-    if(previous.lost) {
-      for(const c of previous.lost) captured.set(c.id,c);
-      stage=previous.priorStage;
-      damage=collapseDelay(stage)-2;
-    }
-    selected=previous.selected;
-    for(const p of previous.points) cells[p.id]=p;
-    historyOfMoves.length=0;
-    for(const move of previous.history) historyOfMoves.push(move);
-    render();
-    center();
-    return;
+  const previous=edits.pop();
+  home=previous.home;
+  links=previous.links;
+  selected=previous.selected;
+  for(const p of previous.points) cells[p.id]=p;
+  if(previous.priorStage!==undefined) {
+    stage=previous.priorStage;
+    damage=collapseDelay(stage)-2;
+    cycleAge=cycleDelay-2;
   }
-  selected=links.pop()[0];
-  const {found}=historyOfMoves.pop();
-  for(const c of found) captured.delete(c.id);
   render();
   center();
-};
+}
 $('#undo').onclick=undo;
 document.addEventListener('keydown',e=>{
   if(!(e.metaKey||e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase()!=='z') return;

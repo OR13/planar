@@ -70,7 +70,7 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 .claimed .zone {fill:hsl(var(--h) 54% calc(4% + (14% + 10% * var(--height)) * var(--fade)));stroke:none}
 .claimed .glyphs {fill:hsl(var(--h) 90% calc(18% + (50% + 8% * var(--height)) * var(--fade)))}
 #level {display:block;font:10px/24px var(--mono);text-align:center;color:var(--ink);background:var(--paper);border-top:1px solid var(--line)}
-#edges,#weak {fill:none;stroke-width:1.6;vector-effect:non-scaling-stroke}
+#edges,#weak,#detached {fill:none;stroke-width:1.6;vector-effect:non-scaling-stroke}
 #network circle {stroke-width:2;vector-effect:non-scaling-stroke}
 
 .bridge .zone {fill:#080b0e}
@@ -154,3 +154,8 @@ kbd {font:11px var(--mono)}
 #goal small,.effect {color:#a1ddca}
 #goal.deficit strong {color:#ffac88}
 #discoveries:empty {display:none}
+
+#detached {opacity:.35}
+#weak.cycle {stroke:#ff9276;stroke-width:2}
+#prune {margin-top:12px;width:100%;background:transparent;border:1px solid #434a50;color:white;font:11px var(--mono)}
+#prune:hover:enabled {background:white;color:black}
