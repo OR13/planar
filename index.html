@@ -1,17 +1,36 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Planar · Untangle the lines</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Planar</title>
 <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<h1><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 24 15 4 28 24Z M4 24 17 17 15 4 M17 17 28 24" stroke="currentColor" stroke-width="1.7" fill="none"/><circle cx="4" cy="24" r="3.5"/><circle cx="15" cy="4" r="3.5"/><circle cx="28" cy="24" r="3.5"/><circle cx="17" cy="17" r="3"/></svg>Planar</h1>
+<form><label for="seed">Seed</label><input id="seed" autocomplete="off" maxlength="1600" required spellcheck="false">
+<button title="Load seed" aria-label="Load seed">↵</button>
+<button id="shuffle" type="button" title="Random world" aria-label="Random world"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 5H5Q7 5 10 10T15 15H18M2 15H5Q7 15 8 13M12 7Q13 5 15 5H18M15 2L18 5L15 8M15 12L18 15L15 18"/></svg></button></form>
+<nav><button id="undo">Undo</button><button id="reset">Restart</button><button id="help">How to play</button></nav>
+</header>
 <main>
-  <header><h1>Planar</h1><button id="reset">Restart</button></header>
-  <p>Move the dots until no lines cross.</p>
-  <svg viewBox="0 0 500 380" aria-label="Puzzle board" role="group">
-    <g id="lines"></g><g id="dots"></g>
-  </svg>
-  <footer><strong id="status" aria-live="polite"></strong><button id="next" hidden>Next puzzle →</button></footer>
-  <small>Drag a dot or select it with Tab and use the arrow keys.</small>
+<svg id="map" aria-label="Voronoi world" role="group" tabindex="0">
+<g id="terrain"></g><g id="network"></g><g id="nodes"></g>
+</svg>
+<div id="zoom"><button aria-label="Zoom in">+</button><button aria-label="Center on selection">◎</button><button aria-label="Zoom out">−</button></div>
 </main>
-<script src="game.js"></script>
-</html>
+<footer><b id="score"></b><span id="hint" aria-live="polite"></span><span id="info"></span></footer>
+<dialog><button id="close" aria-label="Close">×</button>
+<h2>How to play</h2>
+<p>Start at the black cell. Choose an outlined neighbor to claim it and connect its center. Reach all 165 cells.</p>
+<p>Select a claimed center to branch from it. To close a loop, select another adjacent black center with a dashed connection. Only cells that share a border can connect, so lines never cross.</p>
+<p>Drag to pan. Scroll or use + and − to zoom. Press ◎ to center your selection. Tab through targets and press Enter to connect.</p>
+<h3>World seed</h3>
+<p>Enter a name and press Return. Copy the URL to share the starting world. For custom rules, try</p>
+<code>Prism|0,60,120,240,300|3,4,6,9|2</code>
+<p>Use a name, hue angles (0–359), side counts (3–12) and a power (0–6). Earlier entries are more common. Zero gives equal weights. Higher powers make late combinations rarer.</p>
+<p>Rarity runs from Common through Uncommon, Rare and Epic to Mythic. Inspect a cell to see its odds.</p>
+</dialog>
+<script src="world.js"></script><script src="game.js"></script>
+</body></html>

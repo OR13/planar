@@ -1,37 +1,54 @@
-* { box-sizing: border-box }
-body {
-  background: #101723;
-  color: #f4f7ff;
-  font: 1rem system-ui, sans-serif;
-  margin: 0;
-  min-height: 100svh;
-  display: grid;
-  place-items: center;
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap');
+* {box-sizing:border-box}
+:root {--ink:#090b0c;--line:#e3e7e8;--paper:white;--mono:'Geist Mono',monospace}
+body {margin:0;height:100dvh;display:grid;grid-template-rows:auto 1fr auto;color:var(--ink);background:var(--paper);font:14px Geist,Arial,sans-serif}
+header,footer,nav,form,h1,button {display:flex;align-items:center}
+header,footer {padding:14px 24px;gap:30px;flex-wrap:wrap;justify-content:space-between}
+header {border-bottom:1px solid var(--line)}
+h1 {font-size:30px;letter-spacing:-1.5px;gap:10px;margin:0;line-height:1.2;fill:currentColor}
+form {margin-right:auto;border:1px solid var(--line)}
+label,footer,code {font:12px var(--mono)}
+label {margin:0 10px;color:#697275}
+input,button {color:inherit;background:var(--paper);border:0;border-radius:0}
+input {width:clamp(95px,15vw,250px);font:500 13px var(--mono)}
+button {height:34px;min-width:34px;justify-content:center;cursor:pointer;font:500 13px Geist,Arial,sans-serif}
+button:hover:not(:disabled) {background:var(--ink);color:var(--paper)}
+button:disabled {opacity:.38;cursor:default}
+nav {gap:6px}
+nav button {padding:0 12px}
+#help,#zoom,dialog {border:1px solid var(--line)}
+form button,#zoom button,#close {font-size:20px}
+main {position:relative;min-height:0;overflow:hidden}
+#map {position:absolute;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none}
+#map:active {cursor:grabbing}
+#zoom {position:absolute;right:18px;bottom:18px}
+#zoom button+button {border-top:1px solid var(--line)}
+#network,#nodes {pointer-events:none}
+.target {cursor:pointer;outline:none}
+.target:hover .zone,.target:focus-visible .zone {stroke:var(--ink);stroke-width:3}
+footer {border-top:1px solid var(--line);gap:8px;min-height:53px}
+#score,#info {width:30%}
+#info {text-align:right}
+dialog {color:inherit;background:var(--paper);max-width:min(92vw,470px);padding:24px;line-height:1.55}
+dialog::backdrop {background:#10151770}
+h2 {margin:0;letter-spacing:-1px}
+#close {float:right}
+code {overflow-wrap:anywhere}
+@media(max-width:850px) {
+ header,footer {padding:10px 12px;gap:8px}
+ h1 {font-size:23px;gap:5px}
+ nav button {padding:0 6px}
+ form {order:3;width:100%;margin:0}
+ input {flex:1}
+ #score,#info {width:auto}
+ #hint {order:3;width:100%}
+ footer {font-size:11px}
 }
-main { width: min(92vw, 66svh, 600px); padding: 24px 0 }
-header, footer { display: flex; justify-content: space-between; align-items: center }
-h1 { font-size: 3rem; letter-spacing: -.065em; margin: 0 }
-p, small { color: #b4c3d9 }
-p { margin: 4px 0 24px }
-footer { height: 72px; color: #86efcd }
-button {
-  border: 1px solid #475972;
-  border-radius: 24px;
-  background: transparent;
-  color: inherit;
-  padding: .55rem 1rem;
-  font: inherit;
-  cursor: pointer;
+@media(prefers-color-scheme:dark){
+ :root {--paper:#020303;--ink:#f9fbfb;--line:#303536}
+ label {color:#adb6b8}
 }
-button:hover { background: #27364a }
-svg {
-  display: block;
-  width: 100%;
-  background: radial-gradient(#324157 1px, transparent 1px) center / 20px 20px #182334;
-  border-radius: 18px;
-  touch-action: none;
+@media(prefers-reduced-motion:no-preference){
+ h1:hover {animation:glitch .28s steps(2)}
+ @keyframes glitch {30% {text-shadow:2px 0 cyan,-2px 0 magenta} 65% {transform:translateX(-2px)}}
 }
-line { stroke: #73e5c5; stroke-width: 3 }
-.crossed { stroke: #ff917e; stroke-dasharray: 8 4 }
-circle { cursor: grab; fill: #f8f4df; stroke: #182334; stroke-width: 4 }
-circle:focus-visible, circle:active { outline: none; stroke: #599dff; cursor: grabbing }
