@@ -239,6 +239,10 @@ function stream(force=false) {
     for(let x=Math.floor(x0/1500);x<=Math.floor(x1/1500);x++)
       for(let y=Math.floor(y0/1100);y<=Math.floor(y1/1100);y++) include(x,y);
   }
+  // Keep the interiors of large loops lit beyond the edge reveal radius.
+  for(const c of captured.values()) {
+    if(c.x>=left-pad && c.x<=right+pad && c.y>=top-pad && c.y<=bottom+pad) retained[c.id]=c;
+  }
   cells=retained;
   visibility();
   visible=Object.values(cells).filter(c=>{
@@ -266,6 +270,7 @@ function edgePath([a,b]) {
 function visibility() {
   const distances=new Float32Array(fog.width*fog.height).fill(radius**2);
   const segments=[[home,home],...links];
+  for(const id of captured.keys()) if(cells[id]) segments.push([id,id]);
   for(const [a,b] of segments) {
     const p=cells[a], q=cells[b];
     const dx=q.x-p.x, dy=q.y-p.y, length2=dx*dx+dy*dy||1;
@@ -336,7 +341,7 @@ function targets(from) {
 function render() {
   inventory();
   owned=new Set([home,...links.flat()]);
-  particles.update(cells,links,historyOfMoves.filter(m=>m.cycle.length).map(m=>m.cycle));
+  particles.update(cells,links,faces(cells,links));
   updateScore();
   stream(true);
 }

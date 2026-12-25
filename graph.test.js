@@ -93,3 +93,12 @@ const equal=new Map([...pair].map(([id,c])=>[id,{...c,hue:0,height:0,sides:5}]))
 assert.equal(loopProducts(board,split,equal)[0].loops,2);
 assert.equal(loopProducts(board,split,equal)[0].rate,15);
 console.log('Composite products, split loops and pooled recipes passed');
+
+assert.deepEqual(tree.outlets,[]);
+assert.deepEqual(loop.outlets.map(o=>[o.a,o.b]),[['b','e']]);
+const joinedEdges=[...edges,['d','a'],['b','e'],['e','f'],['f','g'],['g','e']];
+const joinedPoints={...p,f:{x:300,y:0},g:{x:250,y:100}};
+const joined=solveFlow(joinedPoints,joinedEdges,'a',faces(joinedPoints,joinedEdges));
+assert.deepEqual(joined.outlets.map(o=>[o.a,o.b]),[['b','e'],['e','b']]);
+assert(joined.outlets.every(o=>o.flux>0));
+console.log('Loop sources feed branches and both directions between loops');

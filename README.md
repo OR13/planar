@@ -59,7 +59,7 @@ of the opening view. The center button returns to the selected point.
 
 The fog fades with distance from the nearest point on the controlled graph.
 Extending a branch reveals terrain and undoing it restores the fog.
-Enclosed polygons retain a faint tint of their original color.
+Enclosed colors stay illuminated and brighten slightly until the loop opens.
 
 ## Particle flow
 
@@ -67,7 +67,8 @@ Edge conductance decreases with length. The origin supplies pressure,
 open ends drain it, and junctions balance the incident flows with a small
 loss. Bright particles choose outgoing branches in proportion to flow
 and burst at open ends. A separate circulation follows each closed
-cycle. Its speed depends on pressure and total resistance. A dense layer of fine particles drifts
+cycle and feeds white particles into every connected branch, including
+paths back to the origin and between loops. Circulation speed depends on pressure and total resistance. A dense layer of fine particles drifts
 around the centerline, so every connection stays visible. Reduced motion
 freezes the particle field.
 

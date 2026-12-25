@@ -106,7 +106,23 @@ function solveFlow(points,edges,origin,cycles) {
     const flux=highest/resistance;
     loops.push({order,flux});
   }
-  return {nodes,loops};
+  // Each bridge leaving a closed face carries fresh particles. A
+  // connector between two loops can carry them in both directions.
+  const rim=new Set(), outlets=[];
+  for(const {order} of loops) order.forEach((id,i)=>{
+    node(id).onLoop=true;
+    rim.add(linkKey(id,order[(i+1)%order.length]));
+  });
+  for(const n of nodes.values()) {
+    n.feed=[];
+    for(const {to,k} of n.paths) {
+      if(rim.has(linkKey(n.id,to.id))) continue;
+      const flux=k*(.12+Math.abs(n.p-to.p));
+      n.feed.push({id:to.id,flux});
+      if(n.onLoop) outlets.push({a:n.id,b:to.id,flux});
+    }
+  }
+  return {nodes,loops,outlets};
 }
 if(typeof module!=='undefined') module.exports={closeCycle,enclosed,harvest,collection,solveFlow};
 

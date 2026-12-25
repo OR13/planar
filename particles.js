@@ -4,7 +4,14 @@ function particleFlow(canvas,origin) {
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   function update(cells,edges,cycles) {
     points=cells;
+    const prior=new Map(model?.outlets.map(o=>[o.a+'/'+o.b,o.delay]));
     model=solveFlow(cells,edges,origin,cycles);
+    const sources=new Set();
+    for(const o of model.outlets) {
+      o.source=o.a+'/'+o.b;
+      o.delay=prior.get(o.source)??0;
+      sources.add(o.source);
+    }
     // Seed a continuous stream along every segment, including low-flow
     // branches. Prefer circulation over the pressure drop on loop edges.
     const currents=new Map();
@@ -31,7 +38,7 @@ function particleFlow(canvas,origin) {
         }))};
     });
     const valid=p=>model.nodes.get(p.a)?.paths.some(q=>q.to.id===p.b);
-    packets=packets.filter(p=>!p.loop&&valid(p));
+    packets=packets.filter(p=>!p.loop&&valid(p)&&(!p.source||sources.has(p.source)));
     for(const loop of model.loops) {
       const n=Math.ceil(loop.order.length/3);
       for(let i=0;i<n;i++){
@@ -41,8 +48,11 @@ function particleFlow(canvas,origin) {
     }
     if(!edges.length) {sparks=[];packets=[];emission=0;}
   }
-  function next(id) {
-    const options=model.nodes.get(id).out;
+  function next(id,packet) {
+    const node=model.nodes.get(id);
+    if(packet?.source && (node.onLoop||id===origin)) return;
+    // Off the rims the remaining graph is a forest. Never turn back.
+    const options=packet?.source?node.feed.filter(e=>e.id!==packet.a):node.out;
     let choice=Math.random()*options.reduce((s,e)=>s+e.flux,0);
     for(const opt of options) if((choice-=opt.flux)<=0) return {a:id,b:opt.id,t:0,flux:opt.flux};
   }
@@ -92,6 +102,13 @@ function particleFlow(canvas,origin) {
       }
     }
     if(reduced.matches) return;
+    for(const o of model.outlets) {
+      o.delay-=dt;
+      if(o.delay<=0) {
+        packets.push({source:o.source,a:o.a,b:o.b,t:0,flux:o.flux});
+        o.delay=.12+.08*Math.random();
+      }
+    }
     emission-=dt;
     if(emission<=0) {
       const p=next(origin);
@@ -113,9 +130,9 @@ function particleFlow(canvas,origin) {
         p.a=p.b;p.b=p.loop.order[(p.index+1)%p.loop.order.length];p.t=0;
         return true;
       }
-      const out=next(p.b);
+      const out=next(p.b,p);
       if(out) {Object.assign(p,out);return true;}
-      if(model.nodes.get(p.b).paths.length===1) burst(b);
+      if(p.b!==origin&&model.nodes.get(p.b).paths.length===1) burst(b);
       return false;
     });
     sparks=sparks.filter(s=>{

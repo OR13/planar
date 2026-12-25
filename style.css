@@ -67,12 +67,11 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 #map {background:#030507}
 .zone {fill:hsl(var(--h) 50% calc(2% + (13% + 10% * var(--height)) * var(--fade)));stroke:#030507;stroke-width:2}
 .glyphs {fill:hsl(var(--h) 82% calc(6% + (54% + 10% * var(--height)) * var(--fade)));transition:fill .3s}
-.claimed .zone {fill:#030507;stroke:none}
-.claimed .glyphs {fill:hsl(var(--h) 17% 16%)}
+.claimed .zone {fill:hsl(var(--h) 54% calc(4% + (14% + 10% * var(--height)) * var(--fade)));stroke:none}
+.claimed .glyphs {fill:hsl(var(--h) 90% calc(18% + (50% + 8% * var(--height)) * var(--fade)))}
 #level {display:block;font:10px/24px var(--mono);text-align:center;color:var(--ink);background:var(--paper);border-top:1px solid var(--line)}
 #network {stroke:#fff;stroke-width:2.5;stroke-linecap:round}
 #preview {stroke-width:1.5}
-.claimed:focus-visible .glyphs {fill:#888}
 
 .bridge .zone {fill:#080b0e}
 
@@ -110,7 +109,6 @@ aside h2 {font-size:20px;letter-spacing:-.6px}
  #hide {background:none;color:white;font-size:20px}
 }
 .contours {pointer-events:none;fill:none;stroke:hsl(var(--h) 86% 62%);stroke-width:1.15;stroke-opacity:.36}
-.claimed .contours {display:none}
 .zone {stroke:none}
 .glyphs {fill:hsl(var(--h) 85% calc(14% + (49% + 8% * var(--height)) * var(--fade)))}
 
