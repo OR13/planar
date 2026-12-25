@@ -53,176 +53,118 @@ $('#listen').onclick=toggleSound;
 $('#key').onchange=e=>sound?.tune(e.target.value);
 $('#volume').oninput=mix;
 document.addEventListener('visibilitychange',mix);
-let initialScale, world, visible=[], frameKey, radius, steps;
-let captured=new Map(), tree, cycleAge=0;
-const edits=[];
+let initialScale,world,visible=[],frameKey,radius,steps,tree,order=[],focusCell=null;
+const edits=[],pairCache=new Map();
+let health=100,cycleAge=0,stage=0,threatened=new Set(),lastTick=0;
 const cycleDelay=3;
-const startingPath=40, unitsPerPath=10;
-let white=0, whiteRate=0, upkeep=0, damage=0, weakest=null;
-let stage=0, threatened=new Set();
-let config, supplies, baseRadius=870;
-const discovered=new Set();
-let paused=document.hidden;
+let paused=document.hidden,lastTap=null;
 function pauseClock() {
-  lastCredit=performance.now();
+  lastTick=performance.now();
   paused=document.hidden||menu.open;
 }
 document.addEventListener('visibilitychange',pauseClock);
-function showWhite() {
-  const label=white.toFixed(2)+' / '+supplies.limit;
-  const net=whiteRate-upkeep;
-  const fill=$('#reserveFill'),outlook=$('#outlook');
-  fill.style.transform='scaleX('+white/supplies.limit+')';
-  fill.classList.toggle('deficit',net< -1e-9);
-  outlook.classList.toggle('deficit',net< -1e-9);
-  const length=Math.floor((supportedPath(whiteRate,supplies)-built)*10+1e-8)/10;
-  const amount=Math.abs(length).toFixed(1);
-  const message=net< -1e-9?'Cut '+amount+' path or add income. '+collapseETA(net)+'s to failure.':
-    built?amount+' more path supported':'Connect a colored cell to start production.';
-  if(outlook.textContent!==message) outlook.textContent=message;
-  if(tree?.cycles.length) outlook.textContent='Loop detected. Cut a dashed edge or tighten.';
-  if($('#white').textContent!==label) $('#white').textContent=label;
-  $('#convert').disabled=white<unitsPerPath;
+const shapeNames=['','','','Triangle','Square','Pentagon','Hexagon','Heptagon'];
+const hueNames=['Red','Vermilion','Orange','Amber','Yellow','Lime','Chartreuse','Leaf','Green','Mint','Jade','Turquoise',
+  'Cyan','Sky','Azure','Cobalt','Blue','Indigo','Violet','Purple','Magenta','Pink','Rose','Crimson'];
+function hueName(h) {return hueNames[Math.round(h/15)%24]+(h%15?' '+h+'°':'');}
+function symbol(key,c) {
+  if(key==='hue') return `<i style="background:hsl(${c.hue} 90% 62%)"></i>${hueName(c.hue)}`;
+  const pts=Array.from({length:c.sides},(_,i)=>{
+    const a=2*Math.PI*i/c.sides+(c.sides===4?Math.PI/4:-Math.PI/2);
+    return [9+8*Math.cos(a),9+8*Math.sin(a)].join(',');
+  }).join(' ');
+  return `<svg width="18" height="18" aria-hidden="true"><polygon points="${pts}" fill="currentColor"/></svg>${shapeNames[c.sides]}`;
 }
-$('#convert').onclick=()=>{
-  credit();
-  if(white<unitsPerPath) return;
-  white-=unitsPerPath;
-  capacity++;
-  showWhite();
-  showPath();
-  showRisk();
-  notify('Added one white path.');
-};
-let capacity, built, pathRate, lastCredit, draftCost=0;
-const pathLength=edges=>networkLength(cells,edges)/100;
-function collapseETA(net,limit=supplies.limit) {
-  return Math.max(1,Math.ceil(Math.min(white,limit)/-net+collapseDelay(stage)-damage));
+// Choose actual neighboring terrain, including in restricted seed palettes.
+// Cache by patch so visiting another point on the same ridge never rerolls it.
+function partners(source) {
+  if(pairCache.has(source.center)) return pairCache.get(source.center);
+  const nearby=[];
+  const col=Math.floor(source.i/COLS),row=Math.floor(source.j/ROWS);
+  for(let x=col-1;x<=col+1;x++) for(let y=row-1;y<=row+1;y++)
+    for(const c of world.chunk(x,y)) if(c.count&&c.center!==source.center) nearby.push(c);
+  nearby.sort((a,b)=>distance(a,source)-distance(b,source));
+  const result=[];
+  const hue=nearby.find(c=>c.hue!==source.hue);
+  const shape=nearby.find(c=>c.sides!==source.sides&&c.center!==hue?.center)
+    ??nearby.find(c=>c.sides!==source.sides);
+  if(hue) result.push({key:'hue',target:hue});
+  if(shape) result.push({key:'sides',target:shape});
+  pairCache.set(source.center,result);
+  return result;
 }
-function showPath() {
-  const remaining=Math.max(0,capacity-built);
-  const cost=$('#draftCost');
-  cost.classList.toggle('short',draftCost>remaining+1e-8);
-  const estimate=drag?.estimate;
-  const net=estimate?.net??0;
-  const deficit=net< -1e-9;
-  cost.classList.toggle('strained',deficit && draftCost<=remaining);
-  const preview=estimate?'Path  '+draftCost.toFixed(2)+' / '+remaining.toFixed(2)+
-    '\nNet  '+(deficit?'−':'+')+Math.abs(net).toFixed(2)+'/s'+
-    (estimate.cycle?' · Unstable':deficit?' · '+collapseETA(net,estimate.limit)+'s to failure':' · Stable'):'';
-  const text=preview+(estimate?.note?'\n'+estimate.note:'');
-  if(cost.textContent!==text) cost.textContent=text;
-}
-function credit() {
-  const now=performance.now();
-  // Production is simulation time, independent of visible sprites or FPS.
-  const elapsed=paused?0:(now-lastCredit)/1000;
-  capacity+=pathRate*elapsed;
-  const state=advanceReserve(white,damage,whiteRate-upkeep,elapsed,supplies.limit);
-  if(tree?.cycles.length) cycleAge+=elapsed;
-  white=state.amount;
-  damage=state.damage;
-  showWhite();
-  lastCredit=now;
-  showPath();
+function showNeeds() {
+  const box=$('#needs');
+  box.replaceChildren();
+  for(const {source,key,target} of tree.needs) {
+    const row=document.createElement('button');
+    row.innerHTML=`<span>${symbol(key==='hue'?'sides':'hue',source)}</span><small>needs</small><span>${symbol(key,target)}</span><b>↗</b>`;
+    row.title='Locate a match';
+    row.onclick=()=>{
+      lastTap=null;
+      focusCell=target;
+      cx=target.x;cy=target.y;
+      frameKey=null;
+      view();
+    };
+    box.append(row);
+  }
 }
 function showRisk() {
-  const deficit=upkeep-whiteRate;
-  const seconds=deficit>1e-9?white/deficit:Infinity;
-  const delay=collapseDelay(stage);
-  const level=Math.min(1,damage/delay);
-  const warning=$('#risk');
-  const loop=tree?.cycles.length;
-  const text=loop?'Loop · break in '+Math.max(1,Math.ceil(cycleDelay-cycleAge))+'s · Right-click to tighten':level?'Collapse in '+Math.max(1,Math.ceil(delay-damage))+'s · '+threatened.size+(threatened.size===1?' edge':' edges'):
-    seconds<=10?'Reserve empty in '+Math.ceil(seconds)+'s':'';
-  if(warning.textContent!==text) warning.textContent=text;
-  const line=$('#weak');
-  if(loop||deficit>1e-9) {
-    line.style.strokeWidth=String(1.6-level);
-    line.style.strokeDasharray=loop?'5 4':level?(10-7*level)+' '+(2+5*level):'14 3';
-  }
-  sound?.tension(loop?1:Math.max(0,1-seconds/15)*.45+level*.55);
+  const loop=tree.cycles.length>0;
+  const deficit=healthRate(tree)<0;
+  const danger=loop||(deficit&&health<=30);
+  const breaking=loop?cycleDelay-cycleAge:health/-healthRate(tree);
+  const state=danger?'danger':deficit?'warning':'healthy';
+  const label=loop?'Loop':danger?'Danger':deficit?'Unbalanced':'Healthy';
+  const time=Math.max(1,Math.ceil(breaking));
+  const action=matchMedia('(pointer: coarse)').matches?'Double-tap':'Double-click';
+  const note=loop?action+' to cut the loop':tree.detached?action+' to reconnect':
+    !tree.claims.size?'Connect a colored cell':deficit?'Select a need to locate a match. '+action+' the map to balance.':
+    tree.sequence.length+(tree.sequence.length===1?' deposit':' deposits')+' balanced';
+  const status=$('#health');
+  if(status.dataset.state!==state) status.dataset.state=state;
+  $('#condition').textContent=label;
+  $('#time').textContent=loop||deficit?'Break in '+time+'s':Math.round(health)+'%';
+  $('#gauge').style.transform='scaleX('+(loop?Math.max(0,breaking/cycleDelay):health/100)+')';
+  $('#advice').textContent=note;
+  $('#weak').classList.toggle('danger',danger);
+  sound?.tension(loop?1:deficit?.2+.8*(1-health/100):0);
 }
-function failEdge() {
-  drag=null;
-  const loop=tree.cycles.length>0, count=captured.size;
-  const broken=loop?fracture([...tree.rim],tree.cycles[0],stage):threatened;
-  const remaining=links.filter(e=>!broken.has(e));
-  const prior=stage;
-  stage=Math.min(2,stage+1);
-  damage=cycleAge=0;
-  replaceEdges(remaining,home);
-  edits.at(-1).priorStage=prior;
-  const lost=count-captured.size;
-  notify(broken.size+' edges lost'+(lost?' · '+lost+' resources disconnected':''));
+function advance() {
+  const now=performance.now(),dt=paused?0:(now-lastTick)/1000;
+  lastTick=now;
+  if(!tree) return;
+  if(tree.cycles.length) cycleAge+=dt;
+  else health=Math.max(0,Math.min(100,health+healthRate(tree)*dt));
 }
 function tick() {
   if(paused) return;
-  credit();
-  if(tree.cycles.length?cycleAge>=cycleDelay:damage>=collapseDelay(stage)&&weakest) failEdge();
+  advance();
+  if(tree.cycles.length?cycleAge>=cycleDelay:health<=0&&healthRate(tree)<0) {
+    drag=null;
+    const broken=tree.cycles.length?fracture([...tree.rim],tree.cycles[0],stage):threatened;
+    const prior=stage;
+    stage=Math.min(2,stage+1);
+    health=stage===1?15:8;
+    cycleAge=0;
+    replaceEdges(links.filter(e=>!broken.has(e)),home);
+    edits.at(-1).priorStage=prior;
+    notify(broken.size+' edges lost');
+  }
   showRisk();
 }
 setInterval(tick,250);
-function icon(g) {
-  const pts=Array.from({length:g.sides},(_,i)=>{
-    const a=2*Math.PI*i/g.sides-Math.PI/2;
-    return [16+14*Math.cos(a),16+14*Math.sin(a)].join(',');
-  }).join(' ');
-  return `<svg width="20" height="20" viewBox="0 0 32 32"><polygon points="${pts}" fill="hsl(${g.hue} 85% 60%)"/></svg>`;
-}
-function branchLabel(count) {
-  return count+' branch'+(count===1?'':'es');
-}
 function inventory() {
-  credit();
-  tree=analyzeTree(cells,links,home,config);
+  advance();
+  tree=analyzeTree(cells,links,home,order,partners);
+  order=tree.sequence;
   if(!tree.cycles.length) cycleAge=0;
-  captured=tree.claims;
-  const products=tree.products;
-  built=tree.length;
-  whiteRate=tree.income;
-  supplies=tree.supplies;
-  white=Math.min(white,supplies.limit);
-  radius=baseRadius*supplies.sight;
-  upkeep=tree.upkeep;
-  weakest=tree.weakest;
-  const gap=supplies.goals[0];
-  const penalty=upkeep-built*supplies.factor/pathPerUnit;
-  const goal=$('#goal');
-  goal.classList.toggle('deficit',penalty>1e-9);
-  $('#goalTitle').textContent=gap?(penalty>1e-9?'Missing supply · +'+penalty.toFixed(2)+'/s upkeep':'Before '+gap.at+' path'):'All supplies active';
-  $('#goalText').textContent=gap?gap.label:'Keep your branches connected.';
-  for(const name of supplies.active) discovered.add(name);
-  $('#discoveries').textContent=[...discovered].map(name=>supplies.active.has(name)?name:name+' (offline)').join(' · ');
-  const net=whiteRate-upkeep;
-  if(net>=-1e-9) stage=damage=0;
-  threatened=tree.cycles.length?tree.rim:fracture(links,net< -1e-9?weakest:null,stage);
-  showWhite();
-  $('#branchCount').textContent=branchLabel(products.reduce((sum,g)=>sum+g.branches,0));
-  $('#upkeep').textContent='−'+upkeep.toFixed(2)+'/s';
-  $('#net').textContent='Net '+(net< -1e-9?'−':'+')+Math.abs(net).toFixed(2)+'/s';
-  $('#net').classList.toggle('deficit',net< -1e-9);
-  $('#commonRate').textContent='+'+whiteRate.toFixed(2)+'/s';
-  pathRate=products.reduce((sum,g)=>sum+g.pathRate,0);
-  showPath();
-  $('#empty').hidden=!!products.length;
-  $('#resources').innerHTML=products.map((item,index)=>{
-    const name=(item.ingredients.length>1?'Composite ':'Resource ')+String(index+1).padStart(2,'0');
-    const parts=item.ingredients.map(g=>
-      `<div class="part">${icon(g)}<span>${g.hue}° · ${g.sides} sides</span><span>${g.tier}</span></div>`
-    ).join('');
-    const source=branchLabel(item.branches);
-    const effects=recipes(item.ingredients).map(name=>`<p class="effect">${name} · ${materials[name]}</p>`).join('');
-    return `<section class="item"><div><strong>${name}</strong><small>${source}</small></div>
-      ${parts}${effects}<div class="production"><span>+${item.rate.toFixed(2)}/s</span>
-      <span>×${+item.multiplier.toFixed(2)} → ${+item.pathRate.toPrecision(3)} path/s</span></div></section>`;
-  }).join('');
+  if(healthRate(tree)>0) stage=0;
+  threatened=tree.cycles.length?tree.rim:fracture(links,healthRate(tree)<0?tree.weakest:null,stage);
+  focusCell=null;
+  showNeeds();
 }
-function toggleInventory() {
-  const open=$('#play').classList.toggle('open');
-  $('#inventory').setAttribute('aria-expanded',String(open));
-}
-$('#inventory').onclick=$('#hide').onclick=toggleInventory;
 const minScale=()=>initialScale/4;
 
 // Adapt lattice spacing to fit the exact requested count inside a cell.
@@ -307,7 +249,7 @@ function cluster(c) {
 function describe(c) {
   if(c.id===home) return 'Origin';
   if(!c.count) return owned.has(c.id)?'Network point':'Transit diamond';
-  return `Elevation ${Math.round(c.height*100)} · ${c.count} × ${c.sides} sides · ${c.tier} · ${(100*c.chance).toPrecision(2)}%`;
+  return hueName(c.hue)+' · '+shapeNames[c.sides];
 }
 // Keep the graph separate from the terrain cache. Only chunks that
 // intersect the local view and its light sources need polygon paths.
@@ -345,14 +287,16 @@ function stream(force=false) {
   }
   include(col,row);
   const pad=radius+240;
-  for(const id of graph) {
-    const p=cells[id];
+  const lights=[...graph].map(id=>cells[id]);
+  if(focusCell) lights.push(focusCell);
+  for(const p of lights) {
     const x0=Math.max(left-160,p.x-pad), x1=Math.min(right+160,p.x+pad);
     const y0=Math.max(top-160,p.y-pad), y1=Math.min(bottom+160,p.y+pad);
     if(x0>x1 || y0>y1) continue;
     for(let x=Math.floor(x0/1500);x<=Math.floor(x1/1500);x++)
       for(let y=Math.floor(y0/1100);y<=Math.floor(y1/1100);y++) include(x,y);
   }
+  if(focusCell) retained[focusCell.id]=focusCell;
   cells=retained;
   visibility();
   visible=Object.values(cells).filter(c=>{
@@ -380,6 +324,7 @@ function edgePath([a,b]) {
 function visibility() {
   const distances=new Float32Array(fog.width*fog.height).fill(radius**2);
   const segments=[[home,home],...links];
+  if(focusCell) segments.push([focusCell.id,focusCell.id]);
   for(const [a,b] of segments) {
     const p=cells[a], q=cells[b];
     const dx=q.x-p.x, dy=q.y-p.y, length2=dx*dx+dy*dy||1;
@@ -415,10 +360,10 @@ function load(name) {
   catch(err) { input.setCustomValidity(err.message); input.reportValidity(); return; }
   input.setCustomValidity('');
   seed=input.value=name;
-  config=rules(seed);
-  discovered.clear();
-  baseRadius=870;
-  supplies=supply([],config);
+  lastTap=null;
+  pairCache.clear();
+  order=[];
+  radius=870;
   drag=null;
   paused=document.hidden;
   if(menu.open) menu.close();
@@ -428,17 +373,11 @@ function load(name) {
   history.replaceState(null,'',url);
   home=ORIGIN;
   links=[];
-  captured.clear();
-  tree=null;cycleAge=0;
+  tree=null;
+  cycleAge=stage=0;
   edits.length=0;
-  white=8;
-  stage=whiteRate=upkeep=damage=0;
-  weakest=null;
-  capacity=startingPath;
-  built=pathRate=draftCost=0;
-  lastCredit=performance.now();
-  $('#play').classList.remove('open');
-  $('#inventory').setAttribute('aria-expanded','false');
+  health=100;
+  lastTick=performance.now();
   elements.clear();
   $('#terrain').replaceChildren();
   cells=Object.fromEntries(world.chunk(0,0).map(c=>[c.id,c]));
@@ -475,7 +414,7 @@ function drawGraph() {
   const lines=links.filter(e=>!threatened.has(e)&&tree.reached.has(e[0])).map(segment);
   $('#detached').setAttribute('d',links.filter(e=>!threatened.has(e)&&!tree.reached.has(e[0])).map(segment).join(''));
   $('#edges').setAttribute('d',lines.join(''));
-  $('#weak').classList.toggle('cycle',!!tree.cycles.length);
+
   $('#weak').setAttribute('d',[...threatened].map(segment).join(''));
   $('#weak').removeAttribute('style');
   showRisk();
@@ -498,16 +437,17 @@ function draw() {
         el.setAttribute('aria-label','Cell '+c.id+', '+label);
       }
     }
-    el.classList.toggle('claimed',captured.has(c.id));
+    el.classList.toggle('claimed',tree.claims.has(c.id));
+    el.classList.toggle('match',!!c.count && tree.needs.some(n=>c[n.key]===n.target[n.key]));
+    el.classList.toggle('located',c.id===focusCell?.id);
     el.classList.toggle('target',mine||next||c.count>0);
     el.setAttribute('tabindex',mine||next||c.count>0?'0':'-1');
     el.setAttribute('aria-disabled',String(!mine&&!next&&!c.count));
-    el.setAttribute('aria-pressed',String(mine||captured.has(c.id)));
+    el.setAttribute('aria-pressed',String(mine));
   }
   preview();
   $('#undo').disabled=!edits.length;
-  $('#prune').disabled=!links.length;
-  $('#score').textContent=`${links.length} edge${links.length===1?'':'s'} · ${captured.size} connected`;
+  $('#score').textContent=`${links.length} edge${links.length===1?'':'s'} · ${tree.claims.size} connected`;
 }
 function choose(id) {
   if(!cells[id]) return;
@@ -517,11 +457,12 @@ function choose(id) {
     selected=id;
     draw();
   } else if(cells[id].count) {
-    const route=shortestPath(cells,tree.reached,new Set([id]),(capacity-built)*100+.001,n=>{
+    const nearest=Math.min(...[...tree.reached].map(v=>distance(cells[v],cells[id])));
+    const route=shortestPath(cells,tree.reached,new Set([id]),nearest*2+300,n=>{
       if(tree.reached.has(n)) return false;
       ensureSite(n);return true;
     });
-    if(!route) return notify('Not enough path to reach that deposit.');
+    if(!route) return notify('No route found.');
     addPath(route);
   } else return;
   const {x,y}=cells[id];
@@ -535,13 +476,12 @@ function view() {
   $('#level').textContent=Math.round(100*scale/initialScale)+'%';
   map.setAttribute('viewBox',`${cx-w/2} ${cy-h/2} ${w} ${h}`);
 }
-function center() {const p=cells[selected];cx=p.x;cy=p.y;view();}
+function center() {focusCell=null;frameKey=null;const p=cells[selected];cx=p.x;cy=p.y;view();}
 function zoom(factor,x=0,y=0) {
   if(drag) return;
   const old=scale;
   scale=Math.max(minScale(),Math.min(3,scale*factor));
-  baseRadius=Math.max(baseRadius,870+145*Math.floor(Math.log2(initialScale/scale)*2+.00001));
-  radius=baseRadius*supplies.sight;
+  radius=Math.max(radius,870+145*Math.floor(Math.log2(initialScale/scale)*2+.00001));
   cx+=x*(1/old-1/scale); cy+=y*(1/old-1/scale);
   view();
 }
@@ -555,17 +495,14 @@ function preview(id) {
     const path=drag.path;
     const key=path.join('/');
     if(drag.estimate?.key!==key) {
-      const projected=analyzeTree(cells,links.concat(asEdges(path)),home,config);
-      const changes=[];
-      for(const name of projected.supplies.active) if(!supplies.active.has(name)) changes.push('+'+name);
-      for(const name of supplies.active) if(!projected.supplies.active.has(name)) changes.push('−'+name);
-      if(projected.cycles.length>tree.cycles.length) changes.push('Loop · −2 reserve · breaks in 3s');
-      drag.estimate={key,cost:projected.length-built,net:projected.income-projected.upkeep,note:changes.join(' · '),
-        cycle:!!projected.cycles.length,limit:projected.supplies.limit};
+      const projected=analyzeTree(cells,links.concat(asEdges(path)),home,order,partners);
+      const count=projected.needs.length;
+      drag.estimate={key,text:projected.cycles.length?'Loop · breaks in 3s':projected.detached?'Disconnected':
+        count?count+' unmet need'+(count===1?'':'s'):'Balanced'};
     }
   }
-  draftCost=drag?.estimate?.cost??0;
-  showPath();
+  $('#draftCost').textContent=drag?.estimate?.text??'';
+  $('#draftCost').classList.toggle('short',!!drag?.estimate&&drag.estimate.text!=='Balanced');
   let marker=cells[selected];
   if(drag?.build && drag.moved) {
     const path=drag.path;
@@ -592,13 +529,40 @@ function ensureSite(id) {
 }
 function pull() {
   const next=optimizeTree(cells,links,home,ensureSite);
-  const saved=built-pathLength(next);
+  const saved=tree.length-networkLength(cells,next)/100;
   if(saved<.00001) return notify('No shorter tree found.');
   replaceEdges(next,home);
-  notify('Tree tightened · '+saved.toFixed(2)+' path recovered.');
+  notify('Tree shortened.');
 }
-function replaceEdges(next,fallback,focus=selected,nextHome=home) {
-  edits.push({links,selected,home,points:[...owned].map(id=>cells[id])});
+function balanceTree() {
+  const {edges,order:sequence}=rebalance(cells,links,home,order,partners,ensureSite);
+  const existing=new Set(links.map(e=>linkKey(...e)));
+  if(edges.length===links.length&&edges.every(e=>existing.has(linkKey(...e)))) {
+    return notify(tree.needs.length?'No closer match found.':'Tree is balanced.');
+  }
+  const added=edges.flat().filter(id=>!owned.has(id));
+  replaceEdges(edges,home,selected,home,sequence);
+  if(added.length) {
+    // Fit new routes and the selection, leaving room for the health panel.
+    const points=[...added,selected].map(id=>cells[id]);
+    const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+    const x=Math.min(...xs),y=Math.min(...ys);
+    const dx=Math.max(...xs)-x,dy=Math.max(...ys)-y;
+    const w=map.clientWidth,h=map.clientHeight;
+    const top=Math.min(h*.36,$('#health').offsetHeight+20);
+    if(x<cx-(w/2-40)/scale||x+dx>cx+(w/2-40)/scale||
+       y<cy-(h/2-top-35)/scale||y+dy>cy+(h/2-45)/scale) {
+      cx=x+dx/2;cy=y+dy/2;
+      zoom(Math.min(1,(w-90)/(dx||1)/scale,(h-top-90)/(dy||1)/scale));
+      cy-=top/2/scale;
+      view();
+    }
+  }
+  notify(tree.needs.length||tree.detached?'Tree updated · needs remain':'Tree balanced');
+}
+function replaceEdges(next,fallback,focus=selected,nextHome=home,sequence=order) {
+  edits.push({links,selected,home,order,points:[...owned].map(id=>cells[id])});
+  order=sequence;
   home=nextHome;
   links=next;
   selected=focus===home || links.flat().includes(focus)?focus:fallback;
@@ -651,24 +615,10 @@ function worldPoint(e) {
 }
 function addPath(path) {
   if(path.length<2) return;
-  credit();
   const next=links.concat(asEdges(path));
-  const need=pathLength(next)-capacity;
-  if(need>1e-8) {
-    notify('Short by '+(Math.ceil(need*100)/100).toFixed(2)+' path.');
-    draw();return;
-  }
-  const before=captured.size, cycles=tree.cycles.length;
+  const prior=tree.cycles.length;
   replaceEdges(next,home,path.at(-1));
-  const added=tree.cycles.length-cycles;
-  if(added>0) {
-    white=Math.max(0,white-added*2);
-    showWhite();
-    notify('Cycle formed · reserve drained.');
-  } else if(captured.size>before) {
-    const n=captured.size-before;
-    notify('Connected '+n+' resource cell'+(n===1?'':'s')+'.');
-  }
+  if(tree.cycles.length>prior) {health=Math.max(1,health-15);showRisk();}
 }
 function beginStroke(id,p) {
   drag.path=[owned.has(id)?id:selected];
@@ -749,15 +699,38 @@ map.onpointermove=e=>{
 };
 map.onpointerup=e=>{
   if(!e.isPrimary||!drag) return;
-  if(drag.moved && drag.build) {
+  if(!drag.moved) {
+    const now=performance.now();
+    const again=lastTap&&now-lastTap.time<360&&Math.hypot(lastTap.x-e.clientX,lastTap.y-e.clientY)<12;
+    const id=drag.id;
+    drag=null;
+    if(again) {
+      const first=lastTap;
+      lastTap=null;
+      // Fold any first-click edit into the same undo step.
+      const n=edits.length;
+      if(first.refund!==null&&edits.at(-1)===first.entry) {
+        health=first.refund;
+        undo();
+        first.entry=null;
+      }
+      balanceTree();
+      if(first.entry && edits[n-1]===first.entry && edits.length===n+1) edits.pop();
+    } else {
+      const n=edits.length,priorHealth=health,priorCycles=tree.cycles.length;
+      if(id!=null) choose(id);
+      lastTap={refund:tree.cycles.length>priorCycles?priorHealth:null,time:now,x:e.clientX,y:e.clientY,entry:edits.length>n?edits.at(-1):null};
+    }
+    preview();
+    return;
+  }
+  lastTap=null;
+  if(drag.build) {
     trace(worldPoint(e));
     const path=drag.path;
     drag=null;
     addPath(path);
-  } else {
-    if(!drag.moved && drag.id!=null) choose(drag.id);
-    drag=null;
-  }
+  } else drag=null;
   preview();
 };
 map.onlostpointercapture=()=>{if(drag){drag=null;draw();}};
@@ -770,27 +743,29 @@ map.onfocusin=e=>{
   }
 };
 map.onkeydown=e=>{
+  if(e.key.toLowerCase()==='b') balanceTree();
   if(e.key==='+'||e.key==='=') zoom(1.3);
   if(e.key==='-') zoom(1/1.3);
   if((e.key==='Enter'||e.key===' ')&&e.target.dataset.id) {
     e.preventDefault();choose(e.target.dataset.id);
   }
 };
-$('#prune').onclick=pull;
 $('#zoomIn').onclick=()=>zoom(1.3);
 $('#center').onclick=center;
 $('#zoomOut').onclick=()=>zoom(1/1.3);
 function undo() {
+  lastTap=null;
   if(drag || !edits.length) return;
   if(menu.open) menu.close();
   const previous=edits.pop();
+  order=previous.order;
   home=previous.home;
   links=previous.links;
   selected=previous.selected;
   for(const p of previous.points) cells[p.id]=p;
   if(previous.priorStage!==undefined) {
     stage=previous.priorStage;
-    damage=collapseDelay(stage)-2;
+    health=8;
     cycleAge=cycleDelay-2;
   }
   render();

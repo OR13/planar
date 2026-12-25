@@ -9,7 +9,7 @@
 <body>
 <header>
 <h1><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 24 15 4 28 24Z M4 24 17 17 15 4 M17 17 28 24" stroke="currentColor" stroke-width="1.7" fill="none"/><circle cx="4" cy="24" r="3.5"/><circle cx="15" cy="4" r="3.5"/><circle cx="28" cy="24" r="3.5"/><circle cx="17" cy="17" r="3"/></svg>Planar</h1>
-<nav><button id="inventory" aria-expanded="false">Yield</button><button id="reset">Restart</button><button id="newSeed">New seed</button><button id="help">Menu</button></nav>
+<nav><button id="reset">Restart</button><button id="newSeed">New seed</button><button id="help">Menu</button></nav>
 </header>
 <div id="play"><main>
 <svg id="map" aria-label="Voronoi world" role="group" tabindex="0">
@@ -26,28 +26,17 @@
 </defs>
 <g mask="url(#fog)"><g id="terrain"></g><g id="network"><path id="edges"/><path id="detached"/><path id="weak"/><g id="nodes"/><g id="preview"/><circle id="selection" r="7"/></g></g>
 </svg>
-<div id="risk"></div>
+<section id="health" data-state="healthy" aria-label="Graph health">
+<div class="status"><strong id="condition">Healthy</strong><span id="time">100%</span></div>
+<div class="track"><div id="gauge"></div></div>
+<div id="needs"></div>
+<div id="advice"></div>
+</section>
 <div id="draftCost"></div>
 <output id="hint" role="status"></output>
 <div id="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="center" aria-label="Center on selection">◎</button><button id="zoomOut" aria-label="Zoom out">−</button><output id="level"></output></div>
 </main>
-<aside aria-label="Captured resources">
-<div class="sideTitle"><h2>Resources</h2><button id="hide" aria-label="Hide resources">×</button></div>
-<div class="bar"></div>
-<section class="item" id="resource0">
-<div><strong>Resource 00</strong><small id="branchCount">0 branches</small></div>
-<div class="part"><svg width="20" height="20" aria-hidden="true"><path d="M2 10H18" stroke="white" stroke-width="2"/></svg><span>Reserve</span><span id="white">0</span></div>
-<div id="reserveTrack"><div id="reserveFill"></div></div>
-<div class="ledger"><span>Income</span><span id="commonRate">+0.00/s</span></div>
-<div class="ledger"><span>Upkeep</span><span id="upkeep">−0.00/s</span></div>
-<div class="production"><span id="net">+0.00/s</span><button id="convert" title="Spend 10 Resource 00 for one path" disabled>10 → 1 path</button></div>
-<div id="outlook"></div>
-<button id="prune">Tighten tree</button>
-</section>
-<section id="goal"><strong id="goalTitle"></strong><p id="goalText"></p><small id="discoveries"></small></section>
-<div id="resources"></div>
-<p id="empty">Click a colored cell to connect it. Share branches to save path. Avoid loops.</p>
-</aside></div>
+</div>
 <dialog><button id="close" aria-label="Close">×</button>
 <h2>Planar</h2>
 <p id="score"></p>
@@ -62,20 +51,12 @@
 </section>
 <p id="audioStatus" role="status">Brown noise plays here. On the map, each new edge adds a note. Branches add rhythm and loops add echoes.</p>
 <button id="resume">Return to map →</button>
-<h3>How to play</h3>
-<p>Build a tree from the origin. Click a colored cell to route to it from the connected graph, or drag from a white point to choose a route. Only colored cells on the tree produce. Detached branches still cost upkeep.</p>
-<p>Right-click open ground to shorten the tree. Right-click a node to remove it. Closing a loop immediately costs 2 Resource 00 and starts a 3-second countdown. Cut a dashed edge or tighten the tree before the loop breaks. Undo restores the layout but does not refund the penalty.</p>
-<p>Start with 40 path. Reuse trunks and avoid detours. Longer trees cost more. Shortening a route returns the difference. Each branch leaving the origin combines its resources into one product. Two distinct pairs produce at ⅛ of their combined rate, three at 1/27. Every 400 common units become one path. Higher rarities give 2–5 times as much.</p>
-<p>Start with 8 Resource 00 and store up to 20. Each connected deposit pays upkeep income based on its rarity and connected polygon count. Every 35 path costs 1 per second. Spend 10 for one extra path or keep it in reserve.</p>
-<p>At zero reserve, a deficit breaks up to 3 edges after 6 seconds, 6 after 4 more seconds and then 12 every 2 seconds. Shorten the network or connect a new deposit to stop the cascade. The menu pauses play.</p>
-<div class="elevation"><span>Low</span><i></i><span>High</span></div>
-<p>Red marks the lowlands and violet the peaks. Polygons get fewer and darker toward each patch’s edge.</p>
-<p>Your graph lights the map. Extend a branch to see through the fog. The world has no outer edge. New chunks load as you explore. Zoom out to see farther, down to 25%.</p>
-<p>Drag away from the graph to pan. Scroll or use + and − to zoom. Press ◎ to center your selection. Tab through targets and press Enter to connect.</p>
-<h3>Recipes and supply</h3>
-<p>Each hue and side count makes a distinct pair. Connect pairs on the same branch from the origin to discover materials. Their effects last while at least one connected branch makes the recipe.</p>
-<p>Alloy requires two different side counts and cuts base upkeep by 20%. Lens needs two hues at least 60° apart and extends vision by 35%. Capacitor needs three distinct pairs and increases reserve capacity from 20 to 32. Losing it discards any excess.</p>
-<p>As the graph grows, the sidebar shows the next missing supply. For every 70 path beyond its threshold, each missing supply costs an extra unit per second. The cost grows gradually and disappears when you restore the supply or shorten the network.</p>
+<h3>Keep the tree balanced</h3>
+<p>Click colored cells to connect them, or drag from a white node. Shapes ask for colors and colors ask for shapes. Select a need to locate a match, then connect the marked cell. Any matching cell counts.</p>
+<p>Double-click or double-tap the map to reconnect branches, remove loops and seek nearby matches. Press B with the map focused for the same action. Undo restores the previous layout.</p>
+<p>Meet every need to recover health. Unmet needs and disconnected branches drain it. Longer trees drain faster. At zero, dashed edges break.</p>
+<p>Loops break in three seconds. Right-click a dashed loop edge to cut it, a node to prune it, or open ground to shorten the tree. The menu pauses play.</p>
+<p>Drag empty ground to pan. Scroll or pinch to zoom. Press ◎ to return to your selection.</p>
 <h3>World seed</h3>
 <p>Enter a name and press Return. Copy the URL to share the starting world. For custom rules, try</p>
 <code>Prism|0,60,120,240,300|3,4,6,7|2</code>

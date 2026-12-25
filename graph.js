@@ -18,17 +18,6 @@ function closeCycle(edges,start,end) {
   return [];
 }
 
-function collection(claimed) {
-  const groups=new Map();
-  for(const c of claimed.values()) {
-    const key=c.hue+'/'+c.sides;
-    if(!groups.has(key)) groups.set(key,{key,hue:c.hue,sides:c.sides,tier:c.tier??"Common",count:0,modifier:1+.08*c.height});
-    groups.get(key).count+=c.count;
-  }
-  return [...groups.values()].sort((a,b)=>a.hue-b.hue||b.sides-a.sides)
-    .map(g=>({...g,rate:g.sides*g.count*g.modifier}));
-}
-
 const linkKey=(a,b)=>[a,b].sort().join('/');
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function networkLength(points,edges) {
@@ -39,12 +28,13 @@ function networkLength(points,edges) {
 // is a lower bound for both network and stroke routing.
 function shortestPath(points,sources,ends,limit,allowed,extra=()=>0) {
   const heap=[],best=new Map(),parent=new Map();
+  const dynamic=typeof ends==='function';
   function visit(id,g,from) {
     if(g>=(best.get(id)??limit)) return;
     const p=points[id];
     let h=Infinity;
     // With many terminals, Dijkstra avoids scanning every goal per visit.
-    if(ends.size>24) h=0;
+    if(dynamic||ends.size>24) h=0;
     else for(const goal of ends) h=Math.min(h,distance(p,points[goal]));
     const f=g+h;
     if(f>=limit) return;
@@ -72,7 +62,7 @@ function shortestPath(points,sources,ends,limit,allowed,extra=()=>0) {
       heap[i]=last;
     }
     if(g!==best.get(id)) continue;
-    if(ends.has(id)) {
+    if(dynamic?ends(id):ends.has(id)) {
       const path=[];
       for(let v=id;v!==null;v=parent.get(v)) path.push(v);
       return path.reverse();
@@ -98,28 +88,6 @@ function adjacency(edges) {
   return adj;
 }
 
-function branchProducts(bins) {
-  const products=new Map();
-  for(const {members} of bins) {
-    if(!members.size) continue;
-    const ingredients=collection(members);
-    const key=ingredients.map(g=>g.key).join('+');
-    if(!products.has(key)) products.set(key,{key,branches:0,members:new Map()});
-    const product=products.get(key);
-    product.branches++;
-    for(const [id,c] of members) product.members.set(id,c);
-  }
-  return [...products.values()].map(({key,branches,members})=>{
-    const ingredients=collection(members);
-    const raw=ingredients.reduce((sum,item)=>sum+item.rate,0);
-    const values={Common:1,Uncommon:2,Rare:3,Epic:4,Mythic:5};
-    const multiplier=ingredients.reduce((sum,g)=>sum+values[g.tier]*g.rate,0)/raw;
-    const rate=raw/ingredients.length**3;
-    return {key,branches,ingredients,rate,multiplier,pathRate:rate*multiplier/400};
-  });
-}
-const pathPerUnit=35, failureTime=6, reserveLimit=20;
-function collapseDelay(stage) {return Math.max(2,failureTime-2*stage);}
 // Expand through incident edges only, so the dashed warning exactly
 // covers the next connected break, even across junctions.
 function fracture(edges,weakest,stage) {
@@ -140,63 +108,39 @@ function fracture(edges,weakest,stage) {
   }
   return broken;
 }
-function advanceReserve(amount,damage,net,seconds,limit=reserveLimit) {
-  if(net>=-1e-9) return {amount:Math.min(limit,amount+Math.max(0,net)*seconds),damage:0};
-  const uncovered=Math.max(0,seconds-amount/(-net));
-  return {amount:Math.max(0,amount+net*seconds),damage:Math.min(failureTime,damage+uncovered)};
-}
-const materials={
-  Alloy:'20% less base upkeep',
-  Lens:'35% farther vision',
-  Capacitor:'+12 reserve capacity'
-};
-function contrast(a,b) {
-  return Math.min(Math.abs(a-b),360-Math.abs(a-b))>=60;
-}
-function recipes(parts) {
-  const names=[];
-  if(new Set(parts.map(g=>g.sides)).size>1) names.push('Alloy');
-  if(parts.some(a=>parts.some(b=>contrast(a.hue,b.hue)))) names.push('Lens');
-  if(parts.length>=3) names.push('Capacitor');
-  return names;
-}
-function supply(products,config) {
-  const active=new Set(products.flatMap(p=>recipes(p.ingredients)));
-  const types=new Set(products.flatMap(p=>p.ingredients.map(g=>g.key)));
-  const possible=config.hues.length*config.sides.length;
-  const goals=[];
-  function need(at,label,met) {if(!met) goals.push({at,label});}
-  if(possible>1) {
-    need(60,'Sustain two color–shape pairs',types.size>=2);
-    need(100,'Combine two pairs on one branch',products.some(p=>p.ingredients.length>1));
+// A patch that answers an outstanding request completes that exchange.
+// Replaying in connection order keeps requests stable as the tree reroutes.
+function balanceNeeds(claims,order,partners) {
+  const patches=new Map();
+  for(const c of claims.values()) if(!patches.has(c.center)) patches.set(c.center,c);
+  const sequence=order.filter(id=>patches.has(id));
+  const known=new Set(sequence);
+  for(const id of patches.keys()) if(!known.has(id)) sequence.push(id);
+  const have={hue:new Set(),sides:new Set()},missing=new Map();
+  for(const id of sequence) {
+    const source=patches.get(id);
+    let helped=false;
+    for(const key of ['hue','sides']) {
+      have[key].add(source[key]);
+      if(missing.delete(key+source[key])) helped=true;
+    }
+    if(helped) continue;
+    for(const {key,target} of partners(source)) {
+      const request=key+target[key];
+      if(!have[key].has(target[key])&&!missing.has(request))
+        missing.set(request,{key,source,target});
+    }
   }
-  if(config.sides.length>1) need(135,'Alloy · mix side counts on one branch',active.has('Alloy'));
-  if(config.hues.some(a=>config.hues.some(b=>contrast(a,b))))
-    need(165,'Lens · mix hues at least 60° apart',active.has('Lens'));
-  if(possible>=3) need(210,'Capacitor · combine three pairs',active.has('Capacitor'));
-  return {active,goals,factor:active.has('Alloy')?.8:1,
-    limit:reserveLimit+(active.has('Capacitor')?12:0),sight:active.has('Lens')?1.35:1};
+  return {sequence,needs:[...missing.values()]};
 }
-function operatingCost(length,supply) {
-  const excess=supply.goals.reduce((sum,g)=>sum+Math.max(0,length-g.at),0);
-  return (length*supply.factor+excess*.5)/pathPerUnit;
-}
-// Invert the piecewise linear cost curve at each missing supply threshold.
-function supportedPath(income,supply) {
-  let slope=supply.factor, total=income*pathPerUnit;
-  for(const goal of supply.goals) {
-    if(total<=goal.at*slope) break;
-    total+=goal.at*.5;
-    slope+=.5;
-  }
-  return total/slope;
+function healthRate(tree) {
+  const count=tree.needs.length;
+  if(!count&&!tree.detached) return 6;
+  return -(1+count*.8+Math.min(3,tree.length/45));
 }
 
-// An origin branch is a connected component after removing the root.
-// Only reachable colored sites produce. The first spanning forest also
-// identifies redundant edges and their cycle paths for the warning.
-function analyzeTree(points,edges,root,config) {
-  const reached=new Set([root]),claims=new Map(),bins=[];
+function analyzeTree(points,edges,root,order=[],partners=()=>[]) {
+  const reached=new Set([root]),claims=new Map();
   const forest=[],parent=new Map(),cycles=[];
   function find(id) {
     let v=id;
@@ -209,40 +153,14 @@ function analyzeTree(points,edges,root,config) {
     if(x===y) cycles.push(edge);
     else {parent.set(x,y);forest.push(edge);}
   }
-  // Redundant edges never combine two recipes or create a production bonus.
   const adj=adjacency(forest);
-  if(points[root].count && adj.has(root)) {
-    claims.set(root,points[root]);
-    bins.push({members:new Map([[root,points[root]]])});
+  for(const id of reached) {
+    if(points[id].count && adj.has(id)) claims.set(id,points[id]);
+    for(const n of adj.get(id)??[]) reached.add(n);
   }
-  for(const start of adj.get(root)??[]) {
-    if(reached.has(start)) continue;
-    const queue=[start],members=new Map();
-    reached.add(start);
-    for(const id of queue) {
-      if(points[id].count) {
-        members.set(id,points[id]);
-        claims.set(id,points[id]);
-      }
-      for(const n of adj.get(id)) if(!reached.has(n)) {
-        reached.add(n);queue.push(n);
-      }
-    }
-    if(members.size) bins.push({members});
-  }
-  const products=branchProducts(bins),supplies=supply(products,config);
-  const patches=new Map();
-  for(const c of claims.values()) {
-    const key=c.center??c.id;
-    const patch=patches.get(key)??{tier:c.tier,count:0};
-    patch.count+=c.count;
-    patches.set(key,patch);
-  }
-  let income=0;
-  const bonus={Common:0,Uncommon:.1,Rare:.2,Epic:.3,Mythic:.4};
-  for(const {tier,count} of patches.values()) income+=.36+Math.min(count,20)*.012+(bonus[tier]??0);
+  const {sequence,needs}=balanceNeeds(claims,order,partners);
+  const detached=edges.some(([a])=>!reached.has(a));
   const length=networkLength(points,edges)/100;
-  const upkeep=operatingCost(length,supplies);
   let weakest=null,best=-1;
   for(const e of edges) {
     const [a,b]=e;
@@ -258,7 +176,7 @@ function analyzeTree(points,edges,root,config) {
     for(const edge of forest) if(keys.has(linkKey(...edge))) rim.add(edge);
     rim.add(cycles[0]);
   }
-  return {reached,claims,products,supplies,income,upkeep,length,weakest,cycles,rim};
+  return {reached,claims,sequence,needs,detached,length,weakest,cycles,rim};
 }
 
 function pruneTree(edges,terminals) {
@@ -309,5 +227,50 @@ function optimizeTree(points,edges,root,ensure) {
   }
   return result;
 }
+
+
+// First join detached trees. Then grow shared paths to the closest
+// matching cells. A search stops at the first point of another component,
+// so adding a path to the forest cannot make a new cycle.
+function rebalance(points,edges,root,order,partners,ensure) {
+  const redundant=new Set(analyzeTree(points,edges,root,order,partners).cycles);
+  let next=edges.filter(edge=>!redundant.has(edge));
+  let state=analyzeTree(points,next,root,order,partners);
+  const extend=route=>{
+    next=next.concat(asEdges(route));
+    state=analyzeTree(points,next,root,state.sequence,partners);
+  };
+  while(state.detached) {
+    const goals=new Set(next.flat().filter(id=>!state.reached.has(id)));
+    const route=shortestPath(points,state.reached,goals,Infinity,id=>{
+      if(state.reached.has(id)) return false;
+      ensure(id);return !!points[id];
+    });
+    if(!route) break;
+    extend(route);
+  }
+  const empty=!state.claims.size;
+  for(let i=0;i<8&&!state.detached;i++) {
+    const needs=state.needs;
+    const start=empty&&i===0;
+    if(!start&&!needs.length) break;
+    // Multi-source Dijkstra finds the minimum added length to any
+    // matching cell, including matches not presently in the viewport.
+    const route=shortestPath(points,state.reached,id=>{
+      const c=points[id];
+      return !state.reached.has(id)&&c.count&&(start||needs.some(n=>c[n.key]===n.target[n.key]));
+    },3600,id=>{
+      if(state.reached.has(id)) return false;
+      ensure(id);return !!points[id];
+    });
+    if(!route) break;
+    extend(route);
+  }
+  const shorter=optimizeTree(points,next,root,ensure);
+  const final=analyzeTree(points,shorter,root,state.sequence,partners);
+  if(!final.detached&&final.needs.length<=state.needs.length)
+    return {edges:shorter,order:final.sequence};
+  return {edges:next,order:state.sequence};
+}
 if(typeof module!=='undefined') module.exports={analyzeTree,optimizeTree,shortestPath,networkLength,
-  advanceReserve,fracture,collapseDelay,recipes,supply,operatingCost,supportedPath,branchProducts};
+  balanceNeeds,healthRate,fracture,rebalance};
