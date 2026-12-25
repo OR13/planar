@@ -1,36 +1,38 @@
 # Planar
 
-[Play Planar](https://or13.github.io/planar/)
+[Watch Planar](https://or13.github.io/planar/)
 
-Click a colored patch to link its center. Double-click or double-tap
-to grow a tree across the patch. Drag anywhere to pan.
+Frost and Ember compete for colored patches on a seeded map. Both AI
+networks play autonomously. Drag to pan, scroll or pinch to zoom and
+press ◎ to fit the battlefield. Pause with Space or the Pause button.
+The speed control cycles through 1×, 2× and 4×. The menu and hidden tabs
+pause the simulation. Camera controls never affect decisions.
 
-## Balance
+## Reading a battle
 
-A shape asks for a color and a color asks for a shape. Requests come from
-nearby terrain. Each deposit counts once, even if you connect several of
-its cells. A connected match satisfies all requests for that trait. A
-deposit that answers a request creates no new requests on that move.
-Select a request to locate a match. Any deposit with that trait will do.
+- Diamonds mark permanent home patches. Rings mark other hubs.
+- Solid lines carry supply. Each tree can sustain 12 links. Both AIs
+  prune local branches to make room for connections between hubs.
+- Dashed lines are battle lanes. Each active lane spends reserves on
+  both sides. The moving white front advances toward the weaker hub.
+  A breakthrough takes the patch or neutralizes it at capacity.
+- The two bars show reserves. Hover over a patch for its yield and
+  rarity. Open Menu for health, link counts and unmet needs.
 
-Green means the tree is recovering or at full health. Missing matches
-or more than 12 links drain health. Amber shows time to failure and
-turns red at 30% health. At zero, dashed links break along with
-everything downstream. The menu pauses play.
+Each patch supplies resources based on shape and size. Shapes request
+colors and colors request shapes. Each AI weighs missing traits, yield,
+distance and enemy contact before expanding. Unmet needs and exhausted
+reserves weaken the tree. A collapse forces a retreat, and any patch cut
+off from home becomes neutral. Defending a larger territory costs more.
+The protected homes keep the match running through repeated reversals.
 
-## Routing and trimming
+## Terrain
 
-The cell nearest each patch’s centroid is its hub. The origin and hubs
-form a Euclidean minimum spanning tree. Local branches join cells of
-the same patch, taking the shortest available edges first and skipping
-crossings. Only a deliberate expansion regrows trimmed cells.
-
-Hover over a branch or node to preview the cut in red. Right-click to
-remove that branch and all its descendants. Use Cmd/Ctrl+Z or Undo in
-the menu to reverse the cut. Double-click open ground or press B with the
-map focused to add up to eight hubs in search of missing matches.
-
-## Terrain and visibility
+Each match samples up to 17 patches near the origin of the seeded world.
+A patch uses the cell closest to its centroid as its hub. Both AIs use
+the same noncrossing routes between hubs. Each controls a minimum
+spanning tree over its connected routes. The camera fits the same field
+in portrait or landscape orientation.
 
 Six seeded profiles include curved ridges, crescents, forks, scalloped
 massifs, tapered slopes and eroded chains. Wider gaps and a resource-free
@@ -43,23 +45,10 @@ The power diagram uses squared distance minus the site weight
 `min(880, 125 × (count − 4))`. Higher counts push boundaries outward.
 The origin and transit sites have zero weight.
 
-The map has no fixed boundary. Generation starts at the origin in chunk
-(0, 0). Each chunk contains 15 × 11 sites. Coordinates and seed determine
-its contents, including the buffer used to calculate shared borders.
-The browser keeps the 32 most recently used chunks and stores the player
-graph separately. Returning to a discarded chunk regenerates its terrain.
-
-Zoom out to increase the visible distance. Zoom has no fixed gameplay limit.
-The center button returns to the selected point.
-
-The fog fades with distance from the nearest point on the controlled graph.
-Extending a branch reveals terrain and undoing it restores the fog.
-Connected colors brighten slightly until disconnected.
-
 ## Share a world
 
 Enter a name and press Return, then copy the URL. The seed reproduces
-the starting world. Progress lasts until you reload or change worlds.
+the battle from its opening moves. Restart replays the same decisions.
 
 A seed can contain four fields separated by pipes, for example
 `Prism|0,60,120,240,300|3,4,6,7|2`.
@@ -82,10 +71,12 @@ related value and gradient noise fields. A single world may omit rare pairs.
 Open index.html directly or run a local static server. Run `node world.test.js`
 to check deterministic generation, configuration, connectivity, spatial
 correlation and edge crossings. Run `node graph.test.js` and `node audio.test.js`
-for trees, matching, decay and music tests. No build step is required.
+for trees, matching, decay and music tests. Run `node battle.test.js` for
+replays, resource balance, contact and planar connectivity. No build step is required.
 
-world.js clips terrain against weighted bisectors. graph.js builds the
-hub and patch trees. game.js handles rendering and input.
+world.js clips terrain against weighted bisectors. graph.js supplies tree
+and matching rules. battle.js advances both AIs at fixed half-second steps.
+game.js handles rendering, playback and camera input.
 
 GitHub Pages publishes the repository root on pushes to main.
 
@@ -97,9 +88,9 @@ brown noise. Return to the map to hear resonant noise tuned to Camelot
 
 Each connection plays a tone. Direction selects a scale degree, edge length
 affects register and decay, and horizontal position controls stereo pan.
-The latest 12 edges form a repeating phrase. The full graph shapes the
-sustained tones and tempo. Branches introduce syncopation and cycles add
-lower echoes. Undo and restart recompute the score.
+The latest 12 edges form a repeating phrase. Both trees shape the
+sustained tones and tempo. Branches introduce syncopation and active
+battle lanes increase tension.
 
 audio.js generates all sound locally with the Web Audio API. If the browser blocks autoplay,
 the first interaction starts playback. Audio suspends when muted or in a hidden tab.

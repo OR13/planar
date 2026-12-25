@@ -24,7 +24,6 @@ main {position:relative;min-height:0;overflow:hidden}
 #zoom {position:absolute;right:18px;bottom:18px}
 #zoom button+button {border-top:1px solid var(--line)}
 #network {pointer-events:none;fill:white;stroke:white;stroke-linecap:round}
-.target {cursor:pointer;outline:none}
 dialog {color:inherit;background:var(--paper);max-width:min(92vw,470px);padding:24px;line-height:1.55}
 dialog::backdrop {background:#10151770}
 h2 {margin:0;letter-spacing:-1px}
@@ -65,35 +64,17 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 }
 
 #map {background:#030507}
-.zone {fill:hsl(var(--h) 50% calc(2% + (13% + 10% * var(--height)) * var(--fade)));stroke:#030507;stroke-width:2}
-.glyphs {fill:hsl(var(--h) 82% calc(6% + (54% + 10% * var(--height)) * var(--fade)));transition:fill .3s}
-.claimed .zone {fill:hsl(var(--h) 54% calc(4% + (14% + 10% * var(--height)) * var(--fade)));stroke:none}
-.claimed .glyphs {fill:hsl(var(--h) 90% calc(18% + (50% + 8% * var(--height)) * var(--fade)))}
+.zone {fill:hsl(var(--h) 50% calc(2% + (13% + 10% * var(--height)) * var(--fade)));stroke:none}
 #level {display:block;font:10px/24px var(--mono);text-align:center;color:var(--ink);background:var(--paper);border-top:1px solid var(--line)}
-#edges,#weak,#detached {fill:none;stroke-dasharray:none;stroke-width:1.6;vector-effect:non-scaling-stroke}
-#network circle {stroke-width:2;vector-effect:non-scaling-stroke}
 
-.bridge .zone {fill:#080b0e}
 
-.elevation {display:flex;gap:10px;align-items:center;font:12px var(--mono)}
-.elevation i {flex:1;height:6px;background:linear-gradient(90deg,#ec3434,#fa9228,#ede642,#26cc68,#35cdde,#474cff,#b04afa)}
-.bridge .zone {fill:#030507;stroke:none}
-#terrain [data-id]:focus:not(:focus-visible) {outline:none}
 #play {display:grid;min-height:0;position:relative}
-#map .target .zone {cursor:crosshair}
 .contours {pointer-events:none;fill:none;stroke:hsl(var(--h) 86% 62%);stroke-width:1.15;stroke-opacity:.36}
-.zone {stroke:none}
 .glyphs {fill:hsl(var(--h) 85% calc(14% + (49% + 8% * var(--height)) * var(--fade)))}
 
-#preview {pointer-events:none;stroke:white;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#preview line {stroke-dasharray:5 6}
 
 #score {font:12px var(--mono);margin:6px 0 20px;color:#818b90}
 #seed {min-width:0;flex:1}
-#undo {width:100%;justify-content:space-between;padding:0 10px;margin-top:10px;border-bottom:1px solid var(--line);height:38px}
-kbd {font:11px var(--mono)}
-#hint {position:absolute;top:16px;left:50%;transform:translateX(-50%);background:#080b0def;color:white;pointer-events:none;font:12px var(--mono);padding:9px 14px;max-width:90%;width:max-content}
-#hint:empty {display:none}
 
 @media(max-width:540px) {
  header {gap:4px;padding:10px 8px}
@@ -104,53 +85,73 @@ kbd {font:11px var(--mono)}
 }
 
 
-#health {--tone:#09714b;display:flex;align-items:center;gap:18px;flex:1;min-width:0;white-space:nowrap}
-#health[data-state="warning"] {--tone:#965500}
-#health[data-state="danger"] {--tone:#bd2525}
-.vitals {display:flex;align-items:center;gap:9px;color:var(--tone);flex:none}
-#time {font:11px var(--mono)}
-.track {width:94px;height:3px;background:#e7ebed}
-#gauge {height:100%;background:var(--tone);transform-origin:left}
-#needs {display:flex;align-items:center;overflow-x:auto;scrollbar-width:thin;min-width:0;gap:2px}
-#needs:empty {display:none}
-#needs::before {content:"Needs";font-size:12px;color:#59636b;margin-right:4px}
-#needs button {gap:5px;flex:none;padding:0 7px;font-size:12px}
-#needs svg {width:15px;height:15px}
-#needs i {width:12px;height:12px;border-radius:50%;display:block}
-@media(max-width:1050px) {
- header {gap:12px;padding:10px 14px}
- #health {gap:12px}
+.ice {--team:#55e4ff;--print:#00748c}
+.ember {--team:#ff795f;--print:#bc3a22}
+.neutral {--team:#939ba5}
+#stats {white-space:pre-line;font:11px/1.8 var(--mono)}
+#map:focus:not(:focus-visible) {outline:none}
+#status,.team {display:flex;align-items:center}
+#status {flex:1;max-width:600px;justify-content:center;gap:16px}
+.team {gap:7px;font-size:13px;flex:1}
+.team strong {color:var(--print)}
+.team span,#lanes {font:11px var(--mono);white-space:nowrap}
+.team span {color:#646d76}
+.team.ember {flex-direction:row-reverse}
+.bar {height:4px;flex:1;background:var(--line);min-width:35px}
+.bar i {display:block;height:100%;background:var(--print);transform-origin:right;transition:transform .45s}
+.ember .bar i {transform-origin:left}
+#lanes {text-align:center;min-width:68px}
+#pause {min-width:63px}
+#speed {font-family:var(--mono);padding:0 5px}
+#reset {border:1px solid var(--line);margin-top:12px;width:100%}
+#map {--speed:1}
+#inspect {position:absolute;left:15px;bottom:15px;color:white;background:#090d10e6;font:11px var(--mono);padding:10px;pointer-events:none;max-width:75%}
+#inspect:empty {display:none}
+#terrain .neutral {opacity:.7}
+#terrain [data-patch]:hover .zone {stroke:var(--team);stroke-width:.8;vector-effect:non-scaling-stroke}
+#terrain [data-patch]:hover .glyphs {fill:hsl(var(--h) 100% 75%)}
+#network {fill:none;stroke:none}
+#network line,#network circle,#network rect {stroke:var(--team);vector-effect:non-scaling-stroke}
+#network .supply {stroke-width:2}
+#network .twig {stroke-width:1.4}
+#network .bud {fill:var(--team);r:calc(2px * var(--unit))}
+#network .flow {stroke:white;stroke-width:2;stroke-dasharray:2 44;animation:forward calc(2s / var(--speed)) linear infinite}
+#network .bed {stroke:#fff3;stroke-width:1}
+#network .attack {stroke-width:2.2;stroke-dasharray:4 8;animation:rush calc(.5s / var(--speed)) linear infinite;transition:x2 calc(.5s / var(--speed)) linear,y2 calc(.5s / var(--speed)) linear}
+.clash {transition:transform calc(.5s / var(--speed)) linear}
+#network .pulse,#network .spark {stroke:white;r:calc(2.5px * var(--unit));fill:white}
+#network .pulse {animation:pulse calc(1.2s / var(--speed)) ease-out infinite;fill:none}
+#network .hub,#network .base {fill:#030507;stroke-width:2;r:calc(5px * var(--unit))}
+#network .neutral .hub {stroke-width:1;r:calc(3px * var(--unit))}
+#network .base {x:calc(-8px * var(--unit));y:calc(-8px * var(--unit));width:calc(16px * var(--unit));height:calc(16px * var(--unit))}
+#network .core {fill:var(--team);r:calc(2px * var(--unit))}
+#network .wave {r:calc(7px * var(--unit));animation:wave 1.5s ease-out forwards}
+@keyframes forward {to {stroke-dashoffset:-46}}
+@keyframes rush {to {stroke-dashoffset:-12}}
+@keyframes pulse {to {transform:scale(4);opacity:0}}
+@keyframes wave {to {transform:scale(6);opacity:0}}
+#map.paused * {animation-play-state:paused!important}
+@media(prefers-reduced-motion:reduce) {
+ #network * {animation:none!important;transition:none!important}
+ #network .wave,#network .pulse {display:none}
 }
-@media(max-width:900px) {
- #health {order:3;flex:0 0 100%;height:30px}
- header {row-gap:4px}
+@media(prefers-color-scheme:dark) {
+ .team strong {color:var(--team)}
+ .bar i {background:var(--team)}
+ .team span {color:#afbbc4}
+}
+@media(max-width:1020px) {
+ header {gap:8px;padding:8px 12px}
+ #status {order:3;flex:0 0 100%;max-width:none;height:24px}
 }
 @media(max-width:540px) {
- header {padding:5px 8px;gap:4px}
- .track {width:50px}
- .vitals {gap:6px}
- #time {font-size:10px}
- #needs button {height:30px;font-size:11px;padding:0 4px}
- #needs::before {font-size:11px}
+ header {padding:4px 7px;gap:3px}
+ #status {gap:5px}
+ #lanes {min-width:54px;font-size:10px}
+ .team {font-size:12px;gap:4px}
+ .team span {font-size:10px}
+ .bar {min-width:14px}
+ #pause {min-width:42px}
+ h1 {font-size:18px}
+ nav button {font-size:11px;padding:0 4px}
 }
-.match .zone {stroke:#fff9;stroke-width:1;vector-effect:non-scaling-stroke}
-.located .zone {stroke:white;stroke-width:3;vector-effect:non-scaling-stroke}
-.match .glyphs {fill:hsl(var(--h) 96% 66%)}
-#detached {opacity:.35}
-#weak {stroke:#ffc369;stroke-dasharray:9 5}
-#weak.danger {stroke:#ff746a;stroke-dasharray:5 4;stroke-width:2}
-#hint {top:auto;bottom:56px}
-@media(max-width:600px) {
- #hint {max-width:66%}
-}
-
-.site {pointer-events:none;fill:#646d76}
-.deposit .site {fill:#030507;stroke:white;stroke-width:1.2;vector-effect:non-scaling-stroke}
-.deposit .site {stroke:hsl(var(--h) 95% 76%)}
-.claimed .site,.owned .site {display:none}
-#terrain .hovered .zone {fill:hsl(var(--h) 58% calc(10% + 21% * var(--fade)))}
-#terrain .hovered .glyphs {fill:hsl(var(--h) 96% 72%)}
-#preview circle {vector-effect:non-scaling-stroke}
-#preview line {vector-effect:non-scaling-stroke}
-#trim {pointer-events:none;stroke:#ff746a;stroke-linecap:round}
-#trim line {stroke-width:3;vector-effect:non-scaling-stroke}

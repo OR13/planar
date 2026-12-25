@@ -9,45 +9,44 @@
 <body>
 <header>
 <h1><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 24 15 4 28 24Z M4 24 17 17 15 4 M17 17 28 24" stroke="currentColor" stroke-width="1.7" fill="none"/><circle cx="4" cy="24" r="3.5"/><circle cx="15" cy="4" r="3.5"/><circle cx="28" cy="24" r="3.5"/><circle cx="17" cy="17" r="3"/></svg>Planar</h1>
-<section id="health" data-state="healthy" aria-label="Graph health">
-<div class="vitals" role="img"><div class="track"><div id="gauge"></div></div><span id="time">100%</span></div>
-<div id="needs" aria-label="Missing colors and shapes"></div>
+<section id="status" aria-label="AI networks">
+<div class="team ice" id="team0"><strong>Frost</strong><span></span><div class="bar"><i></i></div></div>
+<output id="lanes"></output>
+<div class="team ember" id="team1"><strong>Ember</strong><span></span><div class="bar"><i></i></div></div>
 </section>
-<nav><button id="reset">Restart</button><button id="newSeed">New seed</button><button id="help">Menu</button></nav>
+<nav><button id="pause">Pause</button><button id="speed" title="Simulation speed">1×</button><button id="newSeed">New seed</button><button id="help">Menu</button></nav>
 </header>
 <div id="play"><main>
-<svg id="map" aria-label="Voronoi world" role="group" tabindex="0">
-<g id="terrain"></g><g id="network"><path id="edges"/><path id="detached"/><path id="weak"/><g id="nodes"/><circle id="selection" r="7"/></g><g id="preview"/><g id="trim"/>
+<svg id="map" aria-label="AI network battle" role="group" tabindex="0">
+<g id="arena"><g id="terrain"></g><g id="network"><g id="trees"></g><g id="fronts"></g><g id="hubs"></g></g></g>
 </svg>
-<output id="hint" role="status"></output>
-<div id="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="center" aria-label="Center on selection">◎</button><button id="zoomOut" aria-label="Zoom out">−</button><output id="level"></output></div>
+<output id="inspect"></output>
+<div id="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="center" aria-label="Fit battlefield">◎</button><button id="zoomOut" aria-label="Zoom out">−</button><output id="level"></output></div>
 </main>
 </div>
 <dialog><button id="close" aria-label="Close">×</button>
 <h2>Planar</h2>
-<p id="score"></p>
+<p id="score"></p><p id="stats"></p>
 <form><label for="seed">Seed</label><input id="seed" autocomplete="off" maxlength="1600" required spellcheck="false">
 <button title="Load seed" aria-label="Load seed">↵</button>
 <button id="shuffle" type="button" title="Random world" aria-label="Random world"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 5H5Q7 5 10 10T15 15H18M2 15H5Q7 15 8 13M12 7Q13 5 15 5H18M15 2L18 5L15 8M15 12L18 15L15 18"/></svg></button></form>
-<button id="undo" aria-keyshortcuts="Meta+Z Control+Z">Undo last move <kbd>⌘ Z / Ctrl Z</kbd></button>
+<button id="reset">Restart battle</button>
 <section class="controls">
 <button id="listen" aria-pressed="true">Sound on</button>
 <label>Volume <input type="range" id="volume" value="45" min="0" max="100"></label>
 <label>Camelot <select id="key"><option>1A</option></select></label>
 </section>
-<p id="audioStatus" role="status">Brown noise plays here. On the map, each new edge adds a note. Branches add rhythm and loops add echoes.</p>
-<button id="resume">Return to map →</button>
-<h3>Keep the tree balanced</h3>
-<p>Click a patch to link its center. Double-click or double-tap it to grow branches across the patch. Only centers connect different patches.</p>
-<p>Keep the tree at 12 links or fewer. Hover over a line or node to see the branches that will be cut in red. Right-click to trim. Undo restores the cut.</p>
-<p>Shapes need colors and colors need shapes. Select a need to locate a match. Double-click open ground or press B to seek matches automatically.</p>
-<p>Unmet needs and extra links drain health. At zero, dashed links break and take their branches with them. The menu pauses play.</p>
-<p>Drag anywhere to pan. Scroll or pinch to zoom. Press ◎ to return to your selection.</p>
+<p id="audioStatus">The menu plays brown noise. The two trees shape the music and battle lanes add tension.</p>
+<button id="resume">Return to battle →</button>
+<h3>Watching the battle</h3>
+<p>Frost and Ember build competing trees. Each side can maintain 12 links. Shapes need colors and colors need shapes. Unmet needs weaken a network.</p>
+<p>Solid lines carry supplies. Opposing hubs in contact form dashed battle lanes that drain both reserves. The white front moves toward the weaker hub. When it reaches the hub, that patch changes hands. Isolated patches lose their supply. Each home diamond is protected.</p>
+<p>Bars show reserves. Hover over a patch to inspect it. Drag to pan, scroll or pinch to zoom, and press ◎ to fit the battle. Space pauses the simulation.</p>
 <h3>World seed</h3>
-<p>Enter a name and press Return. Copy the URL to share the starting world. For custom rules, try</p>
+<p>Enter a name and press Return. Copy the URL to share the battle. For custom rules, try</p>
 <code>Prism|0,60,120,240,300|3,4,6,7|2</code>
 <p>Use a name, hue angles (0–359), side counts (3–7) and a power (0–6). Earlier hues and higher side counts are more common. Zero gives equal weights.</p>
-<p>Rarity runs from Common through Uncommon, Rare and Epic to Mythic. Inspect a cell to see its odds.</p>
+<p>Rarity runs from Common through Uncommon, Rare and Epic to Mythic. Hover over a patch to see its rarity.</p>
 </dialog>
-<script src="world.js"></script><script src="audio.js"></script><script src="graph.js"></script><script src="game.js"></script>
+<script src="world.js"></script><script src="audio.js"></script><script src="graph.js"></script><script src="battle.js"></script><script src="game.js"></script>
 </body></html>
