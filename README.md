@@ -5,7 +5,7 @@
 Two slime molds, White and Black, compete for finite resources on an infinite seeded map. Both AI
 networks play autonomously. Drag to pan, scroll or pinch to zoom and
 press ◎ to fit the battlefield. Pause with Space or the Pause button.
-The speed control cycles through 1×, 2× and 4×. The menu and hidden tabs
+The speed control cycles through 1×, 2× and 4×. Normal speed advances one deterministic tick every 1.5 seconds, making the same battle play out three times more slowly than before. The menu and hidden tabs
 pause the simulation. Camera controls never affect decisions.
 
 ## Reading a battle
@@ -41,8 +41,7 @@ wander and split. The camera follows expansion until you pan or zoom.
 
 Six seeded profiles include curved ridges, crescents, forks, scalloped
 massifs, tapered slopes and eroded chains. Wider gaps and a resource-free
-starting area separate discoveries. The polygons follow elevation
-contours, thinning and fading as they approach dark valleys. A ridge has
+starting area separate discoveries. Resource glyphs follow elevation contours, thinning and fading as they approach dark valleys. Cell boundaries are invisible; hover still inspects the underlying patch. A ridge has
 one hue and shape. A site normally holds 1–9 equal-sized polygons. Near
 the crest, a site has a 0.2% chance of holding 32–40.
 
@@ -80,7 +79,7 @@ for trees, matching, decay and music tests. Run `node battle.test.js` for
 replays, resource balance, contact and planar connectivity. No build step is required.
 
 world.js clips terrain against weighted bisectors. graph.js supplies tree
-and matching rules. battle.js advances both AIs at fixed half-second steps.
+and matching rules. battle.js advances both AIs in fixed deterministic ticks; the renderer presents them every 1.5 seconds at normal speed.
 game.js handles rendering, playback and camera input.
 
 GitHub Pages publishes the repository root on pushes to main.

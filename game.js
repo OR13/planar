@@ -4,6 +4,9 @@ let cells,links,seed,scale,cx,cy,drag,home,initialScale,game,world;
 let following=true;
 let paused=false,speed=1,elapsed=0,lastTick=0,signature='';
 const names=['White','Black'];
+// Keep deterministic game ticks, but give the spectator three times longer
+// to watch an engagement. Speed controls still multiply this cadence.
+const TICK_MS=1500;
 const menu=$('dialog');
 let context, sound, enabled=true, suspendTimer;
 function updateScore() {
@@ -127,11 +130,10 @@ function glyphs(c) {
 
 function cluster(c) {
   const poly=c.poly.map(p=>p.join(',')).join(' ');
-  const clip='ridge'+c.i+'_'+c.j;
-  const contours=c.count?`<clipPath id="${clip}"><polygon points="${poly}"/></clipPath>
-    <path class="contours" clip-path="url(#${clip})" d="${c.contours??=world.contours(c)}"/>`:'';
+  // Invisible hit area: the underlying Voronoi geometry remains available
+  // for picking and simulation but is never painted, even when hovered.
   return `<g style="--h:${c.hue};--fade:${c.fade};--height:${c.height||0}">
-    <polygon class="zone" points="${poly}"/>${contours}
+    <polygon class="zone" points="${poly}"/>
     <path class="glyphs" d="${glyphs(c)}"/></g>`;
 }
 
@@ -206,7 +208,7 @@ function stream() {
   const wild=$('#wild');
   if((r-l+1)*(u-t+1)>48) {
     wild.innerHTML=world.overview(x,y,w*1.4,h*1.4).filter(c=>!game.byKey.has(c.key)).map(c=>
-      `<path fill="hsl(${c.hue} 75% 55%)" d="${polygon(c.x,c.y,115*c.stride,c.sides)}"/>`).join('');
+      `<path fill="hsl(${c.hue} 75% 55%)" d="${polygon(c.x,c.y,38*c.stride,c.sides)}"/>`).join('');
     return;
   }
   const needed=new Set();
@@ -233,7 +235,7 @@ function fibers(a,b,resource,key,group=null) {
   const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
   if(len<1) {group?.replaceChildren();return '';}
   const nx=-dy/len,ny=dx/len,rand=randomStream(key);
-  const span=Math.min(114,len*.12);
+  const span=Math.min(86,len*.09);
   const segments=Math.max(3,Math.ceil(len/165));
   const bend=(rand()-.5)*span*1.9,phase=rand()*6;
   function at(t,fuzz=0) {
@@ -249,15 +251,15 @@ function fibers(a,b,resource,key,group=null) {
     }
     return path+'L'+prev;
   }
-  const trunk=strand(0),web=Array.from({length:9},()=>strand(span*1.8)).join('');
+  const trunk=strand(0),web=Array.from({length:5},()=>strand(span*1.5)).join('');
   const count=Math.max(1,Math.round(len/85));
   let shapes='';
   for(let i=0;i<count;i++) {
     const [x,y]=at((i+.35+rand()*.3)/count,(rand()-.5)*span*.24);
-    shapes+=polygon(x,y,Math.min(15+rand()*8,len*.11),resource.sides,Math.atan2(dy,dx));
+    shapes+=polygon(x,y,Math.min(10+rand()*5,len*.09),resource.sides,Math.atan2(dy,dx));
   }
-  const layers=[['web',web],['vein',trunk],['cargo',shapes],['mist',strand(span*1.1)],
-    ['mist slow',strand(span*1.4)],['rim',trunk],['flow',trunk]];
+  const layers=[['web',web],['vein',trunk],['cargo',shapes],['mist',Array.from({length:3},()=>strand(span*1.1)).join('')],
+    ['mist slow',Array.from({length:3},()=>strand(span*1.4)).join('')],['rim',trunk],['flow',trunk]];
   // Keep the animations running as the front advances.
   if(group?.children.length) {
     layers.forEach(([,d],i)=>group.children[i].setAttribute('d',d));
@@ -371,7 +373,7 @@ function render() {
     el.lastElementChild.style.transform='translate('+x+'px,'+y+'px)';
   }
   for(const el of [...group.children]) if(!used.has(el)) el.remove();
-  $('#score').textContent=(game.winner?names[game.winner.i]+' wins · '+game.reason+' · ':'')+game.captures+' captures · '+Math.floor(game.tick/2)+' seconds';
+  $('#score').textContent=(game.winner?names[game.winner.i]+' wins · '+game.reason+' · ':'')+game.captures+' captures · '+Math.floor(game.tick*TICK_MS/1000)+' seconds';
   $('#stats').textContent=game.teams.map(t=>names[t.i]+' · '+Math.round(t.stock)+' reserve · '+Math.round(t.health)+'% health · '+t.edges.length+'/12 links · '+t.needs.length+' unmet').join('\n');
   inspect();
 }
@@ -401,8 +403,8 @@ function tick() {
   const now=performance.now();
   if(!document.hidden&&!paused&&!menu.open) elapsed+=Math.min(1000,now-lastTick)*speed;
   lastTick=now;
-  if(elapsed>=500) {
-    while(elapsed>=500) {game.step();elapsed-=500;}
+  if(elapsed>=TICK_MS) {
+    while(elapsed>=TICK_MS) {game.step();elapsed-=TICK_MS;}
     render();
   }
 }
