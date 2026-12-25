@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planar · Untangle the lines</title>
+<link rel="stylesheet" href="style.css">
+<main>
+  <header><h1>Planar</h1><button id="reset">Restart</button></header>
+  <p>Move the dots until no lines cross.</p>
+  <svg viewBox="0 0 500 380" aria-label="Puzzle board" role="group">
+    <g id="lines"></g><g id="dots"></g>
+  </svg>
+  <footer><strong id="status" aria-live="polite"></strong><button id="next" hidden>Next puzzle →</button></footer>
+  <small>Drag a dot or select it with Tab and use the arrow keys.</small>
+</main>
+<script src="game.js"></script>
+</html>
