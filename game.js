@@ -41,7 +41,7 @@ $('#listen').onclick=$('#sound').onclick=toggleSound;
 $('#key').onchange=e=>sound?.tune(e.target.value);
 $('#volume').oninput=mix;
 document.addEventListener('visibilitychange',mix);
-let initialScale, world, visible=[], frameKey, radius;
+let initialScale, world, visible=[], frameKey, radius, routes;
 const minScale=()=>initialScale/4;
 
 // Adapt lattice spacing to fit the exact requested count inside a cell.
@@ -71,10 +71,13 @@ function glyphs(c) {
     step*=.94;
     slots=[];
     const n=Math.ceil(extent/(.866*step))+1;
-    r=step*.35;
+    // Sparse borders keep small glyphs instead of inflating a few
+    // shapes to fill the available space.
+    r=c.rich?step*.46:Math.min(step*.35,5.5+4*c.fade);
+    const jitter=c.rich ? .025 : .19;
     for(let j=-n;j<=n;j++) for(let i=-n;i<=n;i++) {
-      const a=i+(j%2)*.5+.19*(rand()-.5);
-      const b=j*.866+.19*(rand()-.5);
+      const a=i+(j%2)*.5+jitter*(rand()-.5);
+      const b=j*.866+jitter*(rand()-.5);
       const x=c.x+step*(a*cos-b*sin);
       const y=c.y+step*(a*sin+b*cos);
       if(Math.hypot(x-c.x,y-c.y)<r+5) continue;
@@ -94,13 +97,15 @@ function glyphs(c) {
 function cluster(c) {
   if(c.empty) return '';
   const poly=c.poly.map(p=>p.join(',')).join(' ');
-  return `<g data-id="${c.id}" role="button" style="--h:${c.hue}" aria-label="Cell ${c.id}, ${describe(c)}">
+  const marker=c.bridge?`<path class="pass" d="M${c.x} ${c.y-6}l6 6 -6 6 -6 -6Z"/>`:'';
+  return `<g data-id="${c.id}" role="button" class="${c.bridge?'bridge':''}" style="--h:${c.hue};--fade:${c.fade};--height:${c.height||0}" aria-label="Cell ${c.id}, ${describe(c)}">
     <polygon class="zone" points="${poly}"/>
-    <path class="glyphs" pointer-events="none" d="${glyphs(c)}"/></g>`;
+    <path class="glyphs" pointer-events="none" d="${glyphs(c)}"/>${marker}</g>`;
 }
 
 function describe(c) {
-  return c.home?'Origin':`${c.count} × ${c.sides} sides · ${c.hue}° · ${c.tier} · ${(100*c.chance).toPrecision(2)}%`;
+  if(c.bridge) return 'Dead intermediary · passage only';
+  return c.home?'Origin':`Elevation ${Math.round(c.height*100)} · ${c.count} × ${c.sides} sides · ${c.tier} · ${(100*c.chance).toPrecision(2)}%`;
 }
 // Keep the graph separate from the terrain cache. Only chunks that
 // intersect the local view and its light sources need polygon paths.
@@ -128,6 +133,7 @@ function stream(force=false) {
   }
   const retained=Object.create(null);
   for(const id of owned) retained[id]=cells[id];
+  for(const [,,via] of links) if(via) retained[via]=cells[via];
   const chunks=new Set();
   function include(x,y) {
     const key=siteKey(x,y);
@@ -148,7 +154,7 @@ function stream(force=false) {
   cells=retained;
   visibility();
   visible=Object.values(cells).filter(c=>{
-    if(c.empty) return false;
+    if(c.empty || (c.bridge && !usableBridge(cells,c))) return false;
     const x=Math.floor((c.x-left)/20), y=Math.floor((c.y-top)/20);
     return x>=0 && x<fog.width && y>=0 && y<fog.height && alpha[(x+y*fog.width)*4+3]>0;
   });
@@ -167,9 +173,16 @@ function stream(force=false) {
 }
 const elements=new Map();
 let alpha;
+function segmentsOf([a,b,via]) {
+  return via?[[a,via],[via,b]]:[[a,b]];
+}
+function edgePath([a,b,via]) {
+  const point=id=>cells[id].x+','+cells[id].y;
+  return `<polyline fill="none" stroke-linejoin="round" points="${(via?[a,via,b]:[a,b]).map(point).join(' ')}"/>`;
+}
 function visibility() {
   const distances=new Float32Array(fog.width*fog.height).fill(radius**2);
-  const segments=links.length?links:[[home,home]];
+  const segments=links.length?links.flatMap(segmentsOf):[[home,home]];
   for(const [a,b] of segments) {
     const p=cells[a], q=cells[b];
     const dx=q.x-p.x, dy=q.y-p.y, length2=dx*dx+dy*dy||1;
@@ -215,21 +228,21 @@ function load(name) {
   center();
 }
 function available(id) {
-  return cells[id] && !cells[id].empty && cells[selected].neighbors.includes(id) && !links.some(([a,b])=>
-    (a===selected && b===id)||(b===selected && a===id));
+  return routes.has(id);
 }
 function render() {
   owned=new Set([home,...links.map(edge=>edge[1])]);
   stream(true);
 }
 function draw() {
-  const local=links.filter(([a,b])=>elements.has(a)||elements.has(b));
-  const line=([a,b])=>`<line x1="${cells[a].x}" y1="${cells[a].y}" x2="${cells[b].x}" y2="${cells[b].y}"/>`;
-  const options=cells[selected].neighbors.filter(available).map(id=>[selected,id]);
-  $('#network').innerHTML=local.map(line).join('')+'<g id="preview"></g>';
+  routes=routesFrom(cells,selected,links);
+  const local=links.filter(edge=>edge.some(id=>elements.has(id)));
+  const passages=new Set(routes.values());
+  $('#network').innerHTML=local.map(edgePath).join('')+'<g id="preview"></g>';
   $('#nodes').innerHTML=visible.map(c=>{
     const current=c.id===selected, target=available(c.id), mine=owned.has(c.id);
     const el=elements.get(c.id);
+    el.classList.toggle('passable',passages.has(c.id));
     el.classList.toggle('claimed',mine);
     el.classList.toggle('target',mine||target);
     el.setAttribute('tabindex',mine||target?'0':'-1');
@@ -242,11 +255,17 @@ function draw() {
   }).join('');
   $('#undo').disabled=!links.length;
   $('#score').textContent=`${owned.size} cell${owned.size===1?'':'s'} · ${links.length} edge${links.length===1?'':'s'}`;
-  $('#hint').textContent=options.length?'Choose an outlined neighbor.':'Select a white point to branch.';
+  $('#hint').textContent=routes.size?
+    ([...routes.values()].some(Boolean)?'Choose a ring beyond a diamond to cross.':'Choose a white ring.'):
+    'Select a white point to branch.';
   $('#info').textContent=describe(cells[selected]);
 }
 function choose(id) {
-  if(available(id)) {links.push([selected,id]);updateScore();}
+  if(cells[id]?.bridge) {
+    $('#hint').textContent='Choose a ring beyond the diamond.';
+    return;
+  }
+  if(available(id)) {links.push([selected,id,routes.get(id)]);updateScore();}
   else if(!owned.has(id)) {
     $('#hint').textContent='Choose a white ring to connect.';
     return;
@@ -279,9 +298,7 @@ map.onwheel=e=>{
   zoom(Math.exp(-e.deltaY*.002),e.clientX-box.left-box.width/2,e.clientY-box.top-box.height/2);
 };
 function preview(id) {
-  const a=cells[selected], b=cells[id];
-  $('#preview').innerHTML=b && available(b.id)
-    ? `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>` : '';
+  $('#preview').innerHTML=available(id)?edgePath([selected,id,routes.get(id)]):'';
 }
 map.onpointerover=e=>{if(!drag) preview(e.target.closest('[data-id]')?.dataset.id);};
 map.onpointerdown=e=>{

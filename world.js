@@ -11,7 +11,7 @@ function rules(seed) {
   if (!name.trim() || extra.length || !(+power >= 0 && +power <= 6) || !power.trim())
     throw Error('Use name|hues|sides|power with power from 0 to 6.');
   return {
-    hues: list(colors, Array.from({length:24}, (_,i) => i*15), 0,359),
+    hues: list(colors, Array.from({length:20}, (_,i) => i*15), 0,359),
     sides: list(shapes, [3,4,5,6,7,8,9,10,11,12], 3,12),
     power: +power
   };
@@ -108,16 +108,21 @@ function createWorld(seed) {
   const config = rules(seed);
   const random = randomStream(seed);
   const value = field(seed+'v'), gradient = field(seed+'g',true);
-  // Periodic smooth fields plus a uniform phase preserve uniform marginal
-  // quantiles across seeds while producing correlated samples within a map.
+  // Reflect the quantile at both extremes: a hill crest must not
+  // wrap straight from violet to red. Keep the seed's rarity weights.
   function sampler(values, phase) {
-    const weights = values.map((_,i) => (1+i/4)**-config.power);
+    // Keep rarity attached to each seed entry even when we sort the
+    // palette by elevation, so custom color lists also rise in hue order.
+    const entries=values.map((value,i)=>({value,weight:(1+i/4)**-config.power}));
+    if(values===config.hues) entries.sort((a,b)=>a.value-b.value);
+    const weights=entries.map(e=>e.weight);
     const sum = weights.reduce((a,b) => a+b);
     return t => {
-      let target = ((phase+t)%1+1)%1*sum;
+      const folded=((2*phase+t)%2+2)%2;
+      let target=(1-Math.abs(folded-1))*sum;
       let i=0;
       while (i<weights.length-1 && target>=weights[i]) target-=weights[i++];
-      return [values[i], weights[i]/sum];
+      return [entries[i].value, weights[i]/sum];
     };
   }
   const color = sampler(config.hues,random()), shape = sampler(config.sides,random());
@@ -130,6 +135,33 @@ function createWorld(seed) {
   // Its slope is bounded so all cells touched by the curve remain land.
   const route=x=>5.5+3*(Math.sin((x-7.5)/8+bend)-Math.sin(bend));
   const cache=new Map();
+  // Local maxima among live sites seed patches. The four extra guard
+  // rows cover a three-site search and its one-site maximum test.
+  function paint(site,grid) {
+    if(site.empty || site.bridge || site.home) return;
+    let center=site, distance=Infinity;
+    for(let i=site.i-3;i<=site.i+3;i++) for(let j=site.j-3;j<=site.j+3;j++) {
+      const q=grid.get(siteKey(i,j));
+      if(!q.peak) continue;
+      const d=Math.hypot(q.x-site.x,q.y-site.y);
+      if(d<distance) {distance=d; center=q;}
+    }
+    if(center===site) distance=0;
+    const x=center.x/100,y=center.y/100;
+    const z=.68*value(x/5,y/5)+.44*gradient(x/3,y/3);
+    const [hue,h]=color(z);
+    const [sides,s]=shape(.58*value(y/4+7,x/4)+.32*gradient(y/3,x/3+9));
+    const chance=h*s;
+    const tier=chance<.0005?'Mythic':chance<.0015?'Epic':chance<.004?'Rare':chance<.009?'Uncommon':'Common';
+    const density=randomStream(seed+'patch'+center.id);
+    const rich=density()<.002 && distance===0;
+    const base=5+Math.floor(6*density()**2);
+    const fade=distance===0?1:Math.max(.12,.92-distance/295);
+    const count=rich?32+Math.floor(9*density()):Math.max(1,Math.floor(base*fade));
+    const weight=Math.min(880,125*(count-4));
+    const height=hue/Math.max(285,...config.hues);
+    Object.assign(site,{center:center.id,hue,height,sides,chance,tier,count,weight,fade,rich});
+  }
   function chunk(col,row) {
     const key=siteKey(col,row);
     if(cache.has(key)) {
@@ -142,9 +174,9 @@ function createWorld(seed) {
     const x0=col*COLS, y0=row*ROWS;
     // Four parity phases break placement dependencies. Each phase only
     // queries earlier phases within two sites. Six guard sites suffice
-    // for placement, plus five for clipping at the chunk boundary.
+    // for placement, plus five for clipping and four for patch assignment.
     for(let pass=0;pass<4;pass++) {
-      const margin=5+2*(3-pass);
+      const margin=9+2*(3-pass);
       for(let j=y0-margin;j<y0+ROWS+margin;j++) for(let i=x0-margin;i<x0+COLS+margin;i++) {
         if(phase(i,j)!==pass) continue;
         const id=siteKey(i,j);
@@ -152,24 +184,29 @@ function createWorld(seed) {
         grid.set(id,{id,x,y,i,j});
       }
     }
-    for(let j=y0-5;j<y0+ROWS+5;j++) for(let i=x0-5;i<x0+COLS+5;i++) {
+    for(let j=y0-9;j<y0+ROWS+9;j++) for(let i=x0-9;i<x0+COLS+9;i++) {
       const id=siteKey(i,j),home=id===ORIGIN;
       const site=grid.get(id);
-      const {x:px,y:py}=site;
-      const local=randomStream(seed+'pigment'+id);
-      const x=px/100,y=py/100;
-      const u=x/4, v=y/4;
-      const [hue,h] = color(.48*value(u,v)+.45*gradient(u*1.7,v*1.7)+.08*local());
-      const [sides,s] = shape(.42*value(v+7,u)+.4*gradient(v,u+9)+.08*local());
-      const chance=h*s;
-      const tier=chance<.0005?'Mythic':chance<.0015?'Epic':chance<.004?'Rare':chance<.009?'Uncommon':'Common';
+      const x=site.x/100,y=site.y/100;
       const density=randomStream(seed+'@'+i+','+j);
       const coast=voids(x/2.9+.7*warpX(x/2,y/2),y/2.9+.7*warpY(x/2,y/2));
       const erosion=channels(x/1.65,y/1.65);
-      const empty=Math.abs(y-route(x))>1.6 && coast+.78*erosion+.55*(density()-.5)>.015;
-      const count=empty||home?0:8+Math.floor(density()*33);
-      const weight=home||empty?0:(count-24)*55;
-      Object.assign(site,{home,hue,sides,chance,tier,count,weight,empty});
+      const barren=Math.abs(y-route(x))>1.6 && coast+.78*erosion+.55*(density()-.5)>.015;
+      const bridge=barren && density()<.32;
+      const empty=barren && !bridge;
+      const rank=barren||home?-1:density();
+      Object.assign(site,{home,empty,bridge,rank,count:0,weight:0,fade:0,hue:0,sides:0});
+    }
+    for(let j=y0-8;j<y0+ROWS+8;j++) for(let i=x0-8;i<x0+COLS+8;i++) {
+      const site=grid.get(siteKey(i,j));
+      site.peak=site.rank>=0;
+      for(let x=i-1;x<=i+1 && site.peak;x++) for(let y=j-1;y<=j+1;y++) {
+        if(grid.get(siteKey(x,y)).rank>site.rank) site.peak=false;
+      }
+    }
+    for(let j=y0-5;j<y0+ROWS+5;j++) for(let i=x0-5;i<x0+COLS+5;i++) {
+      const site=grid.get(siteKey(i,j));
+      paint(site,grid);
       if(i>=x0 && j>=y0 && i<x0+COLS && j<y0+ROWS) cells.push(site);
     }
     for(const site of cells) partition(site,grid);
@@ -180,4 +217,29 @@ function createWorld(seed) {
   return {chunk};
 }
 
-if(typeof module!=='undefined') module.exports={createWorld,rules,ORIGIN,COLS,ROWS};
+function usableBridge(cells,c) {
+  if(!c.bridge) return false;
+  const exits=c.neighbors.filter(id=>cells[id] && !cells[id].bridge && !cells[id].empty);
+  return exits.some(a=>exits.some(b=>a!==b && !cells[a].neighbors.includes(b)));
+}
+
+// A bridge is a bend in one edge. It can never be an endpoint or
+// junction. Prefer a direct neighbor and reserve one bridge per route.
+function routesFrom(cells,start,links) {
+  const used=new Set(links.map(edge=>edge[2]));
+  const routes=new Map();
+  const linked=new Set(links.flatMap(([a,b])=>a===start?[b]:b===start?[a]:[]));
+  function add(id,via) {
+    const c=cells[id];
+    if(c && !c.empty && !c.bridge && id!==start && !linked.has(id) && !routes.has(id))
+      routes.set(id,via);
+  }
+  for(const id of cells[start].neighbors) add(id,null);
+  for(const id of cells[start].neighbors) {
+    const c=cells[id];
+    if(c?.bridge && !used.has(id) && usableBridge(cells,c)) for(const n of c.neighbors) add(n,id);
+  }
+  return routes;
+}
+
+if(typeof module!=='undefined') module.exports={usableBridge,routesFrom,createWorld,rules,ORIGIN,COLS,ROWS};

@@ -13,11 +13,21 @@ Seeded displacement bends the site layout, while a minimum separation
 keeps neighboring centers distinct. Warped noise creates irregular voids.
 A winding stretch of land through the origin keeps an open route for expansion.
 
-Each populated cell has 8–40 identical regular polygons. Its count sets its weight
-in a power diagram (weighted Voronoi). Site distance is squared distance
-minus `55 × (count − 24)`. Higher counts push boundaries outward.
-The black origin and empty space have zero weight. Empty sites cannot
-be claimed and never appear in the playable graph.
+The default elevation palette runs from red at the bottom to violet
+at the top. A patch uses one hue and one polygon shape. Its center has
+5–10 polygons, with a 0.2% chance of a dense center with 32–40. As
+distance from the center increases, the polygons fade toward black and
+their count falls to as few as one. All polygons in a cell have equal size.
+
+The power diagram uses squared distance minus the site weight
+`min(880, 125 × (count − 4))`. Higher counts push boundaries outward.
+The origin, empty space and dead intermediaries have zero weight.
+
+A hollow diamond marks a dead intermediary. Choose a white ring beyond
+a bright diamond to route one edge through it. The passage stays
+unclaimed and cannot branch. Direct connections take priority. Undo
+removes both segments together and frees the passage. Unmarked empty
+space is impassable.
 
 The map has no fixed boundary. Generation starts at the origin in chunk
 (0, 0). Each chunk contains 15 × 11 sites. Coordinates and seed determine
@@ -42,7 +52,7 @@ A seed can contain four fields separated by pipes, for example
 `Prism|0,60,120,240,300|3,4,6,9|2`.
 
 1. World name
-2. Distinct integer hues from 0 to 359, defaulting to 24 steps of 15°
+2. Distinct integer hues from 0 to 359, defaulting to 20 steps of 15° (0–285°)
 3. Distinct polygon side counts from 3 to 12, defaulting to that full range
 4. Power from 0 to 6, defaulting to 1.45
 

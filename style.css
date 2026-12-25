@@ -73,8 +73,8 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 }
 
 #map {background:#030507}
-.zone {fill:hsl(var(--h) 38% 12%);stroke:#030507;stroke-width:2}
-.glyphs {fill:hsl(var(--h) 85% 63%);transition:fill .3s}
+.zone {fill:hsl(var(--h) 50% calc(2% + (13% + 10% * var(--height)) * var(--fade)));stroke:#030507;stroke-width:2}
+.glyphs {fill:hsl(var(--h) 82% calc(6% + (54% + 10% * var(--height)) * var(--fade)));transition:fill .3s}
 .claimed .zone {fill:#030507;stroke:none}
 .claimed .glyphs {fill:hsl(var(--h) 17% 16%)}
 #level {display:block;font:10px/24px var(--mono);text-align:center;color:var(--ink);background:var(--paper);border-top:1px solid var(--line)}
@@ -83,3 +83,10 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 #preview {stroke-width:1.5}
 .target:focus-visible:not(.claimed) .zone {stroke:white}
 .claimed:focus-visible .glyphs {fill:#888}
+
+.bridge .zone {fill:#080b0e}
+.pass {fill:#050607;stroke:#676d74;stroke-width:1.4;pointer-events:none}
+.passable .pass {stroke:white;stroke-width:2}
+
+.elevation {display:flex;gap:10px;align-items:center;font:12px var(--mono)}
+.elevation i {flex:1;height:6px;background:linear-gradient(90deg,#ec3434,#fa9228,#ede642,#26cc68,#35cdde,#474cff,#b04afa)}
