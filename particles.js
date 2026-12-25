@@ -2,10 +2,11 @@ function particleFlow(canvas,origin) {
   const ctx=canvas.getContext('2d');
   let points={},model,streams=[],packets=[],sparks=[],last=0,emission=0;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  function update(cells,edges,cycles) {
+  let feeds=[];
+  function update(cells,edges,bins) {
     points=cells;
     const prior=new Map(model?.outlets.map(o=>[o.a+'/'+o.b,o.delay]));
-    model=solveFlow(cells,edges,origin,cycles);
+    model=solveFlow(cells,edges,origin,bins.map(bin=>bin.ids));
     const sources=new Set();
     for(const o of model.outlets) {
       o.source=o.a+'/'+o.b;
@@ -37,8 +38,31 @@ function particleFlow(canvas,origin) {
           t:(i+rand())/Math.ceil(len/2.7),offset:rand()*2-1,size:.5+rand(),wave:rand()*Math.PI*2
         }))};
     });
+    // Project each deposit onto the closest segment of its own face.
+    // A mote enters that segment at the projection and follows its flow.
+    const byKey=new Map(streams.map(s=>[s.key,s]));
+    const phases=new Map(feeds.map(f=>[f.cell.id,f.phase]));
+    feeds=[];
+    for(const {ids,members} of bins) {
+      const rim=ids.map((id,i)=>byKey.get(linkKey(id,ids[(i+1)%ids.length])));
+      for(const cell of members.values()) {
+        let best=Infinity, target;
+        for(const edge of rim) {
+          const a=points[edge.a];
+          const t=Math.max(0,Math.min(1,((cell.x-a.x)*edge.dx+(cell.y-a.y)*edge.dy)/edge.len**2));
+          const dx=a.x+t*edge.dx-cell.x,dy=a.y+t*edge.dy-cell.y;
+          const len=Math.hypot(dx,dy);
+          if(len<best) {
+            best=len;
+            target={edge,t,dx,dy,len};
+          }
+        }
+        const rand=randomStream('feed'+cell.id);
+        feeds.push({...target,cell,phase:phases.get(cell.id)??rand(),bend:(rand()-.5)*Math.min(44,best*.35)});
+      }
+    }
     const valid=p=>model.nodes.get(p.a)?.paths.some(q=>q.to.id===p.b);
-    packets=packets.filter(p=>!p.loop&&valid(p)&&(!p.source||sources.has(p.source)));
+    packets=packets.filter(p=>!p.loop&&!p.deposit&&valid(p)&&(!p.source||sources.has(p.source)));
     for(const loop of model.loops) {
       const n=Math.ceil(loop.order.length/3);
       for(let i=0;i<n;i++){
@@ -101,6 +125,25 @@ function particleFlow(canvas,origin) {
         light(x,y,3.4*size*grain.size,opacity);
       }
     }
+    for(const f of feeds) {
+      const {cell,dx,dy,len,edge}=f;
+      const interval=Math.max(.55,1.7/Math.sqrt(cell.count));
+      if(!reduced.matches) f.phase+=dt/interval;
+      const duration=Math.max(.38,len/175);
+      const arrival=duration/interval;
+      if(!reduced.matches && Math.floor(f.phase-arrival)>Math.floor(f.phase-arrival-dt/interval)) {
+        packets.push({a:edge.a,b:edge.b,t:f.t,flux:edge.flux,deposit:true});
+      }
+      f.phase%=1;
+      for(let age=f.phase*interval;age<duration;age+=interval) {
+        for(let i=0;i<4;i++) {
+          const t=Math.max(0,(age-i*.023)/duration);
+          const curve=f.bend*Math.sin(t*Math.PI)/(len||1);
+          light(cell.x+t*dx-curve*dy,cell.y+t*dy+curve*dx,(5-i*.65)*size,
+            Math.min(1,t*10)*(.95-i*.25));
+        }
+      }
+    }
     if(reduced.matches) return;
     for(const o of model.outlets) {
       o.delay-=dt;
@@ -125,6 +168,7 @@ function particleFlow(canvas,origin) {
         light(a.x+t*dx,a.y+t*dy,5.4*size*(1-i*.1),i ? .2 : .96);
       }
       if(p.t<1) return true;
+      if(p.deposit) return false;
       if(p.loop) {
         p.index=(p.index+1)%p.loop.order.length;
         p.a=p.b;p.b=p.loop.order[(p.index+1)%p.loop.order.length];p.t=0;

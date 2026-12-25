@@ -9,7 +9,7 @@
 <body>
 <header>
 <h1><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 24 15 4 28 24Z M4 24 17 17 15 4 M17 17 28 24" stroke="currentColor" stroke-width="1.7" fill="none"/><circle cx="4" cy="24" r="3.5"/><circle cx="15" cy="4" r="3.5"/><circle cx="28" cy="24" r="3.5"/><circle cx="17" cy="17" r="3"/></svg>Planar</h1>
-<nav><button id="inventory" aria-expanded="false">Yield</button><button id="reset">Restart</button><button id="help">Menu</button></nav>
+<nav><button id="inventory" aria-expanded="false">Yield</button><button id="reset">Restart</button><button id="newSeed">New seed</button><button id="help">Menu</button></nav>
 </header>
 <div id="play"><main>
 <svg id="map" aria-label="Voronoi world" role="group" tabindex="0">
@@ -27,17 +27,15 @@
 <g mask="url(#fog)"><g id="terrain"></g><g id="network"></g><g id="nodes"></g></g>
 </svg>
 <canvas id="particles" aria-hidden="true"></canvas>
+<div id="path"></div>
 <output id="hint" role="status"></output>
 <div id="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="center" aria-label="Center on selection">◎</button><button id="zoomOut" aria-label="Zoom out">−</button><output id="level"></output></div>
 </main>
 <aside aria-label="Captured resources">
 <div class="sideTitle"><h2>Resources</h2><button id="hide" aria-label="Hide resources">×</button></div>
-<div id="amount">0</div>
-<div id="rate">+0 / s</div>
 <div class="bar"></div>
-<div id="summary">0 collections</div>
 <div id="resources"></div>
-<p id="empty">Close a loop around colored cells to start generating resources.</p>
+<p id="empty">Surround colored cells to make more white path. Rarer colors and shapes give you more path per unit.</p>
 </aside></div>
 <dialog><button id="close" aria-label="Close">×</button>
 <h2>Planar</h2>
@@ -56,8 +54,9 @@
 <h3>How to play</h3>
 <p>Drag from the white point or a particle stream to extend the graph. Trace a rough outline around a deposit. The preview follows nearby transit points and snaps closed near your starting path. Release to build it. You can also click one step at a time.</p>
 <p>Connect back to the graph to surround colored cells. Right-click a point to remove it and its incident edges. The origin and points on loops are protected. Right-click inside a loop or on open ground to tighten the entire network. This shortens connections between loops while keeping resources enclosed. Undo restores the previous layout.</p>
-<p>Each loop produces one resource. Surround multiple colors or shapes together to produce a composite. Identical combinations share a balance. Each polygon contributes one unit per side per second plus a color bonus of up to 8%.</p>
-<p>Closed loops brighten the colors inside and feed white particles into the network. Particles burst at open ends.</p>
+<p>You start with 40 white path. Longer routes cost more. Shortening a route returns the difference. If you run out before capturing a color, restart or try a new seed.</p>
+<p>Each loop makes one resource. Multiple colors or shapes make a slower composite. Two types produce at ⅛ of their combined rate, three at 1/27. Every 400 common units become one white path. Uncommon, rare, epic and mythic resources give 2, 3, 4 and 5 times as much.</p>
+<p>Enclosed colors brighten and send white particles into the nearest part of their loop. Particles burst at open ends.</p>
 <div class="elevation"><span>Low</span><i></i><span>High</span></div>
 <p>Red marks the lowlands and violet the peaks. Polygons get fewer and darker toward each patch’s edge.</p>
 <p>Your graph lights the map. Extend a branch to see through the fog. The world has no outer edge. New chunks load as you explore. Zoom out to see farther, down to 25%.</p>

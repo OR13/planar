@@ -85,7 +85,10 @@ const pair=new Map([['r',{x:20,y:30,count:2,hue:0,height:0,sides:5}],['v',{x:80,
 const combined=loopProducts(board,outer,pair);
 assert.equal(combined.length,1);
 assert.equal(combined[0].key,'0/5+285/10');
-assert.equal(combined[0].rate,20.8);
+assert.equal(combined[0].rate,20.8/8);
+assert.equal(combined[0].pathRate,2.6/400);
+const rarePair=new Map([...pair].map(([k,c])=>[k,{...c,tier:'Mythic'}]));
+assert.equal(loopProducts(board,outer,rarePair)[0].pathRate,2.6*5/400);
 const split=outer.concat([['b','e']]);
 assert.equal(loopProducts(board,split,pair).length,2);
 assert.deepEqual(loopProducts(board,outer,new Map([...pair].reverse())),combined);

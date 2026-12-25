@@ -56,18 +56,22 @@ document.addEventListener('visibilitychange',mix);
 let initialScale, world, visible=[], frameKey, radius, steps;
 const particles=particleFlow($('#particles'),home);
 const captured=new Map(), historyOfMoves=[], edits=[];
-const stock=new Map();
-let balance=0,rate=0,lastCredit=performance.now();
+const startingPath=40;
+let capacity, built, pathRate, lastCredit, draftCost=0;
+const pathLength=edges=>networkLength(cells,edges)/100;
+function showPath() {
+  const remaining=Math.max(0,capacity-built);
+  const meter=$('#path');
+  meter.classList.toggle('short',draftCost>remaining+1e-8);
+  const cost=draftCost?' − '+draftCost.toFixed(2):'';
+  const income=pathRate?'  +'+(+pathRate.toPrecision(3))+'/s':'';
+  meter.textContent='White path  '+remaining.toFixed(2)+(cost||income);
+}
 function credit() {
-  const now=performance.now(),elapsed=(now-lastCredit)/1000;
+  const now=performance.now();
+  capacity+=pathRate*(now-lastCredit)/1000;
   lastCredit=now;
-  balance=0;
-  for(const item of stock.values()) {
-    item.units+=elapsed*item.rate;
-    balance+=item.units;
-    if(item.counter) item.counter.textContent=Math.floor(item.units).toLocaleString();
-  }
-  $('#amount').textContent=Math.floor(balance).toLocaleString();
+  showPath();
 }
 setInterval(credit,250);
 function icon(g) {
@@ -77,33 +81,23 @@ function icon(g) {
   }).join(' ');
   return `<svg width="20" height="20" viewBox="0 0 32 32"><polygon points="${pts}" fill="hsl(${g.hue} 85% 60%)"/></svg>`;
 }
-function inventory() {
+function inventory(bins) {
   credit();
-  const products=loopProducts(cells,links,captured);
-  for(const item of stock.values()) {
-    item.rate=0;
-    item.loops=0;
-  }
-  for(const product of products) {
-    const item=stock.get(product.key)??{units:0,index:stock.size+1};
-    stock.set(product.key,Object.assign(item,product));
-  }
-  rate=products.reduce((sum,g)=>sum+g.rate,0);
-  $('#rate').textContent='+'+rate.toFixed(2)+' / s';
-  $('#summary').textContent=products.length+' active resource'+(products.length===1?'':'s');
-  $('#empty').hidden=!!stock.size;
-  const items=[...stock.values()].sort((a,b)=>Number(!a.loops)-Number(!b.loops)||a.index-b.index);
-  $('#resources').innerHTML=items.map(item=>{
-    const name=(item.ingredients.length>1?'Composite ':'Resource ')+String(item.index).padStart(2,'0');
+  const products=loopProducts(cells,links,captured,bins);
+  built=pathLength(links);
+  pathRate=products.reduce((sum,g)=>sum+g.pathRate,0);
+  showPath();
+  $('#empty').hidden=!!products.length;
+  $('#resources').innerHTML=products.map((item,index)=>{
+    const name=(item.ingredients.length>1?'Composite ':'Resource ')+String(index+1).padStart(2,'0');
     const parts=item.ingredients.map(g=>
-      `<div class="part">${icon(g)}<span>${g.hue}° · ${g.sides} sides</span><span>${item.loops?'× '+g.count:''}</span></div>`
+      `<div class="part">${icon(g)}<span>${g.hue}° · ${g.sides} sides</span><span>${g.tier}</span></div>`
     ).join('');
-    const source=item.loops?item.loops+' loop'+(item.loops===1?'':'s'):'Stored';
+    const source=item.loops+' loop'+(item.loops===1?'':'s');
     return `<section class="item"><div><strong>${name}</strong><small>${source}</small></div>
-      <div class="production"><b id="qty${item.index}">${Math.floor(item.units).toLocaleString()}</b>
-      <span>+${item.rate.toFixed(2)}/s</span></div>${parts}</section>`;
+      ${parts}<div class="production"><span>+${item.rate.toFixed(2)}/s</span>
+      <span>×${+item.multiplier.toFixed(2)} → ${+item.pathRate.toPrecision(3)} path/s</span></div></section>`;
   }).join('');
-  for(const item of items) item.counter=$('#qty'+item.index);
 }
 function toggleInventory() {
   const open=$('#play').classList.toggle('open');
@@ -315,8 +309,11 @@ function load(name) {
   captured.clear();
   historyOfMoves.length=0;
   edits.length=0;
-  stock.clear();
-  balance=rate=0;
+  capacity=startingPath;
+  built=pathRate=draftCost=0;
+  lastCredit=performance.now();
+  $('#play').classList.remove('open');
+  $('#inventory').setAttribute('aria-expanded','false');
   inventory();
   elements.clear();
   $('#terrain').replaceChildren();
@@ -339,9 +336,10 @@ function targets(from) {
   return set;
 }
 function render() {
-  inventory();
+  const bins=loopBins(cells,links,captured);
+  inventory(bins);
   owned=new Set([home,...links.flat()]);
-  particles.update(cells,links,faces(cells,links));
+  particles.update(cells,links,bins);
   updateScore();
   stream(true);
 }
@@ -399,6 +397,8 @@ map.onwheel=e=>{
   zoom(Math.exp(-e.deltaY*.002),e.clientX-box.left-box.width/2,e.clientY-box.top-box.height/2);
 };
 function preview(id) {
+  draftCost=drag?.build && drag.moved?pathLength(asEdges(drag.path.concat(drag.snap))):0;
+  showPath();
   if(drag?.build && drag.moved) {
     const path=drag.path.concat(drag.snap);
     const coords=path.map(id=>cells[id]);
@@ -486,6 +486,18 @@ function addPath(path) {
   }
   const gain=captured.size-count;
   const next=closed?collapseEmpty(cells,links,home,captured):links;
+  // Charge only retained length. Reject the entire stroke before any
+  // temporary capture can produce income or change the live network.
+  credit();
+  const need=pathLength(next)-capacity;
+  if(need>1e-8) {
+    for(const move of historyOfMoves.splice(moveStart)) for(const c of move.found) captured.delete(c.id);
+    links.length=start;
+    owned=new Set([home,...links.flat()]);
+    notify('Short by '+(Math.ceil(need*100)/100).toFixed(2)+' path.'+(pathRate?'':' Restart or try a new seed.'));
+    draw();
+    return;
+  }
   if(next!==links) {
     // Undo a collapsed stroke atomically, never restoring a dead face.
     const added=historyOfMoves.splice(moveStart).flatMap(move=>move.found);
@@ -660,7 +672,7 @@ document.addEventListener('keydown',e=>{
   undo();
 });
 $('#reset').onclick=()=>load(seed);
-$('#shuffle').onclick=()=>load(crypto.getRandomValues(new Uint32Array(1))[0].toString(36));
+$('#newSeed').onclick=$('#shuffle').onclick=()=>load(crypto.getRandomValues(new Uint32Array(1))[0].toString(36));
 $('#help').onclick=()=>{menu.showModal();mix();};
 menu.onclose=()=>{
   input.value=seed;

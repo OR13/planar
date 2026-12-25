@@ -47,7 +47,7 @@ function collection(claimed) {
   const groups=new Map();
   for(const c of claimed.values()) {
     const key=c.hue+'/'+c.sides;
-    if(!groups.has(key)) groups.set(key,{key,hue:c.hue,sides:c.sides,count:0,modifier:1+.08*c.height});
+    if(!groups.has(key)) groups.set(key,{key,hue:c.hue,sides:c.sides,tier:c.tier??"Common",count:0,modifier:1+.08*c.height});
     groups.get(key).count+=c.count;
   }
   return [...groups.values()].sort((a,b)=>a.hue-b.hue||b.sides-a.sides)
@@ -438,9 +438,8 @@ function collapseEmpty(points,edges,origin,claimed) {
   }
 }
 
-function loopProducts(points,edges,claimed) {
+function loopProducts(points,edges,claimed,bins=loopBins(points,edges,claimed)) {
   if(!claimed.size) return [];
-  const bins=loopBins(points,edges,claimed);
   const products=new Map();
   for(const {members} of bins) {
     if(!members.size) continue;
@@ -453,7 +452,11 @@ function loopProducts(points,edges,claimed) {
   }
   return [...products.values()].map(({key,loops,members})=>{
     const ingredients=collection(members);
-    return {key,loops,ingredients,rate:ingredients.reduce((sum,item)=>sum+item.rate,0)};
+    const raw=ingredients.reduce((sum,item)=>sum+item.rate,0);
+    const values={Common:1,Uncommon:2,Rare:3,Epic:4,Mythic:5};
+    const multiplier=ingredients.reduce((sum,g)=>sum+values[g.tier]*g.rate,0)/raw;
+    const rate=raw/ingredients.length**3;
+    return {key,loops,ingredients,rate,multiplier,pathRate:rate*multiplier/400};
   });
 }
 if(typeof module!=='undefined') Object.assign(module.exports,{loopProducts,collapseEmpty});
