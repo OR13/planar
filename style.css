@@ -109,44 +109,31 @@ kbd {font:11px var(--mono)}
 #health {--tone:#09714b;display:flex;align-items:center;gap:18px;flex:1;min-width:0;white-space:nowrap}
 #health[data-state="warning"] {--tone:#965500}
 #health[data-state="danger"] {--tone:#bd2525}
-.vitals {flex:none;width:184px}
-.status {display:flex;justify-content:space-between;align-items:center;color:var(--tone)}
-.status strong {font-size:14px;letter-spacing:-.3px}
-.status strong::before {content:"";display:inline-block;border-radius:50%;background:currentColor;width:7px;height:7px;margin:0 6px 2px 0}
+.vitals {display:flex;align-items:center;gap:9px;color:var(--tone);flex:none}
 #time {font:11px var(--mono)}
-.track {height:3px;margin-top:6px;background:#e7ebed}
+.track {width:94px;height:3px;background:#e7ebed}
 #gauge {height:100%;background:var(--tone);transform-origin:left}
-#needs {display:flex;overflow-x:auto;scrollbar-width:thin;min-width:0;gap:6px}
-#needs:empty,#needs:not(:empty)+#advice {display:none}
-#needs button {gap:6px;flex:none;padding:0 9px;font-size:12px;border:1px solid var(--line)}
-#needs button span {display:flex;align-items:center;gap:4px}
-#needs button small,#advice {color:#505b62;font-size:12px}
-#needs button:hover small {color:inherit}
+#needs {display:flex;align-items:center;overflow-x:auto;scrollbar-width:thin;min-width:0;gap:2px}
+#needs:empty {display:none}
+#needs::before {content:"Needs";font-size:12px;color:#59636b;margin-right:4px}
+#needs button {gap:5px;flex:none;padding:0 7px;font-size:12px}
 #needs svg {width:15px;height:15px}
 #needs i {width:12px;height:12px;border-radius:50%;display:block}
-#needs b {font-weight:400}
-#advice {overflow:hidden;text-overflow:ellipsis}
 @media(max-width:1050px) {
  header {gap:12px;padding:10px 14px}
  #health {gap:12px}
- #needs button {padding:0 6px}
- #needs b {display:none}
 }
 @media(max-width:900px) {
- #health {order:3;flex:0 0 100%;height:34px}
+ #health {order:3;flex:0 0 100%;height:30px}
  header {row-gap:4px}
 }
 @media(max-width:540px) {
  header {padding:5px 8px;gap:4px}
- .vitals {width:114px}
- .status {font-size:11px;line-height:1.1}
- .status strong {font-size:12px}
+ .track {width:50px}
+ .vitals {gap:6px}
  #time {font-size:10px}
- #health:not([data-state="healthy"]) .status {display:grid;gap:2px}
- .track {margin-top:3px}
- #needs button {height:30px;font-size:11px}
- #needs button span:first-child {font-size:0;gap:0}
- #needs button small {font-size:10px}
+ #needs button {height:30px;font-size:11px;padding:0 4px}
+ #needs::before {font-size:11px}
 }
 .match .zone {stroke:#fff9;stroke-width:1;vector-effect:non-scaling-stroke}
 .located .zone {stroke:white;stroke-width:3;vector-effect:non-scaling-stroke}

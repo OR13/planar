@@ -98,8 +98,11 @@ function showNeeds() {
   box.replaceChildren();
   for(const {source,key,target} of tree.needs) {
     const row=document.createElement('button');
-    row.innerHTML=`<span>${symbol(key==='hue'?'sides':'hue',source)}</span><small>needs</small><span>${symbol(key,target)}</span><b>↗</b>`;
-    row.title='Locate a match';
+    const item=key==='hue'?hueName(target.hue):shapeNames[target.sides];
+    const requester=key==='hue'?shapeNames[source.sides]:hueName(source.hue);
+    row.innerHTML=symbol(key,target);
+    row.title=requester+' needs '+item;
+    row.setAttribute('aria-label',row.title+'. Locate a match.');
     row.onclick=()=>{
       lastTap=null;
       focusCell=target;
@@ -118,16 +121,13 @@ function showRisk() {
   const state=danger?'danger':deficit?'warning':'healthy';
   const label=loop?'Loop':danger?'Danger':deficit?'Unbalanced':'Healthy';
   const time=Math.max(1,Math.ceil(breaking));
-  const action=matchMedia('(pointer: coarse)').matches?'Double-tap':'Double-click';
-  const note=loop?action+' to cut the loop':tree.detached?action+' to reconnect':
-    !tree.claims.size?'Connect a colored cell':deficit?'Select a need to locate a match. '+action+' the map to balance.':
-    tree.sequence.length+(tree.sequence.length===1?' deposit':' deposits')+' balanced';
   const status=$('#health');
   if(status.dataset.state!==state) status.dataset.state=state;
-  $('#condition').textContent=label;
+  const vitals=$('.vitals');
+  vitals.title=label+' · '+Math.round(health)+'% health';
   $('#time').textContent=loop||deficit?'Break in '+time+'s':Math.round(health)+'%';
   $('#gauge').style.transform='scaleX('+(loop?Math.max(0,breaking/cycleDelay):health/100)+')';
-  $('#advice').textContent=note;
+  vitals.setAttribute('aria-label',vitals.title+(loop||deficit?', break in '+time+' seconds':''));
   $('#weak').classList.toggle('danger',danger);
   sound?.tension(loop?1:deficit?.2+.8*(1-health/100):0);
 }
