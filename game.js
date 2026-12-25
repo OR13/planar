@@ -61,12 +61,21 @@ let stage=0, threatened=new Set();
 let paused=document.hidden;
 function pauseClock() {
   lastCredit=performance.now();
-  startedAt=lastCredit;
-  paused=document.hidden||menu.open||!battle.integrity;
+  paused=document.hidden||menu.open;
 }
 document.addEventListener('visibilitychange',pauseClock);
 function showWhite() {
-  const label=white.toFixed(2);
+  const label=white.toFixed(2)+' / '+reserveLimit;
+  const net=whiteRate-upkeep;
+  const fill=$('#reserveFill'),outlook=$('#outlook');
+  fill.style.transform='scaleX('+white/reserveLimit+')';
+  fill.classList.toggle('deficit',net< -1e-9);
+  outlook.classList.toggle('deficit',net< -1e-9);
+  const length=(Math.floor(net*pathPerUnit*10+1e-8)/10);
+  const amount=Math.abs(length).toFixed(1);
+  const message=net< -1e-9?'Cut '+amount+' path or add income. '+collapseETA(net)+'s to failure.':
+    built?amount+' more path supported':'Close a loop to cover upkeep.';
+  if(outlook.textContent!==message) outlook.textContent=message;
   if($('#white').textContent!==label) $('#white').textContent=label;
   $('#convert').disabled=white<unitsPerPath;
 }
@@ -82,12 +91,20 @@ $('#convert').onclick=()=>{
 };
 let capacity, built, pathRate, lastCredit, draftCost=0;
 const pathLength=edges=>networkLength(cells,edges)/100;
+function collapseETA(net) {
+  return Math.max(1,Math.ceil(white/-net+collapseDelay(stage)-damage));
+}
 function showPath() {
   const remaining=Math.max(0,capacity-built);
   const cost=$('#draftCost');
-  $('#play').classList.toggle('drawingPath',draftCost>0);
   cost.classList.toggle('short',draftCost>remaining+1e-8);
-  const preview=draftCost?'Cost  '+draftCost.toFixed(2)+' / '+remaining.toFixed(2)+' path':'';
+  const estimate=drag?.estimate;
+  const net=estimate?.net??0;
+  const deficit=net< -1e-9;
+  cost.classList.toggle('strained',deficit && draftCost<=remaining);
+  const preview=estimate?'Path  '+draftCost.toFixed(2)+' / '+remaining.toFixed(2)+
+    '\nNet  '+(deficit?'−':'+')+Math.abs(net).toFixed(2)+'/s'+
+    (deficit?' · '+collapseETA(net)+'s to failure':' · Stable'):'';
   if(cost.textContent!==preview) cost.textContent=preview;
 }
 function credit() {
@@ -95,7 +112,6 @@ function credit() {
   // Production is simulation time, independent of visible sprites or FPS.
   const elapsed=paused?0:(now-lastCredit)/1000;
   capacity+=pathRate*elapsed;
-  for(const slot of stores.values()) slot.amount+=slot.rate*slot.share*elapsed;
   const state=advanceReserve(white,damage,whiteRate-upkeep,elapsed);
   white=state.amount;
   damage=state.damage;
@@ -113,9 +129,9 @@ function showRisk() {
     seconds<=10?'Reserve empty in '+Math.ceil(seconds)+'s':'';
   if(warning.textContent!==text) warning.textContent=text;
   const line=$('#weak');
-  if(level) {
+  if(deficit>1e-9) {
     line.style.strokeWidth=String(1.6-level);
-    line.style.strokeDasharray=(10-7*level)+' '+(2+5*level);
+    line.style.strokeDasharray=level?(10-7*level)+' '+(2+5*level):'14 3';
   }
   sound?.tension(Math.max(0,1-seconds/15)*.45+level*.55);
 }
@@ -144,7 +160,6 @@ function tick() {
   if(paused) return;
   credit();
   if(damage>=collapseDelay(stage) && weakest) failEdge();
-  updateHUD();
   showRisk();
 }
 setInterval(tick,250);
@@ -169,13 +184,13 @@ function inventory(bins) {
   const net=whiteRate-upkeep;
   if(net>=-1e-9) stage=damage=0;
   threatened=fracture(links,net< -1e-9?weakest:null,stage);
+  showWhite();
   $('#commonLoops').textContent=loopLabel(products.reduce((sum,g)=>sum+g.loops,0));
   $('#upkeep').textContent='−'+upkeep.toFixed(2)+'/s';
   $('#net').textContent='Net '+(net< -1e-9?'−':'+')+Math.abs(net).toFixed(2)+'/s';
   $('#net').classList.toggle('deficit',net< -1e-9);
   $('#commonRate').textContent='+'+whiteRate.toFixed(2)+'/s';
-  syncStores(products);
-  pathRate=products.reduce((sum,g)=>sum+g.pathRate*(1-stores.get(g.key).share),0);
+  pathRate=products.reduce((sum,g)=>sum+g.pathRate,0);
   showPath();
   $('#empty').hidden=!!products.length;
   $('#resources').innerHTML=products.map((item,index)=>{
@@ -186,7 +201,7 @@ function inventory(bins) {
     const source=loopLabel(item.loops);
     return `<section class="item"><div><strong>${name}</strong><small>${source}</small></div>
       ${parts}<div class="production"><span>+${item.rate.toFixed(2)}/s</span>
-      <span>×${+item.multiplier.toFixed(2)} → ${+(item.pathRate*(1-stores.get(item.key).share)).toPrecision(3)} path/s</span></div></section>`;
+      <span>×${+item.multiplier.toFixed(2)} → ${+item.pathRate.toPrecision(3)} path/s</span></div></section>`;
   }).join('');
 }
 function toggleInventory() {
@@ -392,7 +407,6 @@ function load(name) {
   input.setCustomValidity('');
   seed=input.value=name;
   drag=null;
-  resetBattle(seed);
   paused=document.hidden;
   if(menu.open) menu.close();
   $('#hint').textContent='';
@@ -437,7 +451,6 @@ function render() {
   const bins=loopBins(cells,links,captured);
   inventory(bins);
   owned=new Set([home,...links.flat()]);
-  if(links.length) battle.started=true;
   drawGraph();
   updateScore();
   stream(true);
@@ -506,11 +519,7 @@ function view() {
 }
 function center() {const p=cells[selected];cx=p.x;cy=p.y;view();}
 function zoom(factor,x=0,y=0) {
-  if(defending||drag||!battle.integrity) return;
-  if(factor<1 && scale*factor<=minScale()) {
-    switchScene(true);
-    return;
-  }
+  if(drag) return;
   const old=scale;
   scale=Math.max(minScale(),Math.min(3,scale*factor));
   radius=Math.max(radius,870+145*Math.floor(Math.log2(initialScale/scale)*2+.00001));
@@ -523,7 +532,21 @@ map.onwheel=e=>{
   zoom(Math.exp(-e.deltaY*.002),e.clientX-box.left-box.width/2,e.clientY-box.top-box.height/2);
 };
 function preview(id) {
-  draftCost=drag?.build && drag.moved?pathLength(asEdges(drag.path.concat(drag.snap))):0;
+  if(drag?.build && drag.moved) {
+    const path=drag.path.concat(drag.snap);
+    const key=path.join('/');
+    if(drag.estimate?.key!==key) {
+      // Open strokes cannot change income. Only simulate topology on closure.
+      let cost=pathLength(asEdges(path)),income=whiteRate;
+      if(drag.closed||drag.snap.length) {
+        const plan=planStroke(path);
+        cost=pathLength(plan.next)-built;
+        income=maintenance(cells,plan.next,loopBins(cells,plan.next,plan.claims)).income;
+      }
+      drag.estimate={key,cost,net:income-(built+cost)/pathPerUnit};
+    }
+  }
+  draftCost=drag?.estimate?.cost??0;
   showPath();
   let marker=cells[selected];
   if(drag?.build && drag.moved) {
@@ -614,39 +637,37 @@ map.oncontextmenu=e=>{
 function worldPoint(e) {
   return new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM().inverse());
 }
-// Store each edge for Undo, but update fog, pressure and audio just
-// once per stroke instead of rebuilding the entire world on pointermove.
-function addPath(path) {
-  const count=captured.size, start=links.length, moveStart=historyOfMoves.length;
+// Preview and commit use the same topology, including empty loop removal.
+// Work on copies so a draft can never produce income or alter Undo.
+function planStroke(path) {
+  const edges=links.slice(), sites=new Set(owned), claims=new Map(captured);
+  const moves=[];
   let closed=false;
   for(const [a,b] of asEdges(path)) {
-    const cycle=owned.has(b)?closeCycle(links,a,b):[];
-    const found=cycle.length?harvest(world,cycle.map(v=>cells[v]),captured):[];
+    const cycle=sites.has(b)?closeCycle(edges,a,b):[];
+    const found=cycle.length?harvest(world,cycle.map(v=>cells[v]),claims):[];
     if(cycle.length) closed=true;
-    historyOfMoves.push({cycle,found});
-    links.push([a,b]);
-    owned.add(b);
-    for(const c of found) captured.set(c.id,c);
+    moves.push({cycle,found});
+    edges.push([a,b]);
+    sites.add(b);
+    for(const c of found) claims.set(c.id,c);
   }
-  const gain=captured.size-count;
-  const next=closed?collapseEmpty(cells,links,home,captured):links;
-  // Charge only retained length. Reject the entire stroke before any
-  // temporary capture can produce income or change the live network.
+  const next=closed?collapseEmpty(cells,edges,home,claims):edges;
+  return {next,claims,moves,collapsed:next!==edges};
+}
+function addPath(path) {
+  const {next,moves,collapsed}=planStroke(path);
   credit();
   const need=pathLength(next)-capacity;
   if(need>1e-8) {
-    for(const move of historyOfMoves.splice(moveStart)) for(const c of move.found) captured.delete(c.id);
-    links.length=start;
-    owned=new Set([home,...links.flat()]);
     notify('Short by '+(Math.ceil(need*100)/100).toFixed(2)+' path.'+(pathRate?'':' Restart or try a new seed.'));
     draw();
     return;
   }
-  if(next!==links) {
-    // Undo a collapsed stroke atomically, never restoring a dead face.
-    const added=historyOfMoves.splice(moveStart).flatMap(move=>move.found);
-    links.length=start;
-    owned=new Set([home,...links.flat()]);
+  const added=moves.flatMap(move=>move.found);
+  for(const c of added) captured.set(c.id,c);
+  const gain=added.length;
+  if(collapsed) {
     const survivors=new Set([home,...next.flat()]);
     const tip=path.findLast(id=>survivors.has(id))??home;
     if(next.length===links.length && next.every((edge,i)=>edge===links[i])) {
@@ -658,6 +679,8 @@ function addPath(path) {
     notify(gain?'Empty loops dissolved. Colored cells captured.':'Empty loop dissolved.');
     return;
   }
+  links=next;
+  for(const move of moves) historyOfMoves.push(move);
   selected=path.at(-1);
   if(gain) {notify(`Captured ${gain} colored cell${gain===1?'':'s'}.`);}
   render();
@@ -778,7 +801,6 @@ map.onfocusin=e=>{
   }
 };
 map.onkeydown=e=>{
-  if(!battle.integrity) return;
   if(e.key==='+'||e.key==='=') zoom(1.3);
   if(e.key==='-') zoom(1/1.3);
   if((e.key==='Enter'||e.key===' ')&&e.target.dataset.id) {
@@ -789,7 +811,7 @@ $('#zoomIn').onclick=()=>zoom(1.3);
 $('#center').onclick=center;
 $('#zoomOut').onclick=()=>zoom(1/1.3);
 function undo() {
-  if(!battle.integrity || drag || (!links.length && !edits.length)) return;
+  if(drag || (!links.length && !edits.length)) return;
   if(menu.open) menu.close();
   if(edits.at(-1)?.length===links.length) {
     const previous=edits.pop();
@@ -835,3 +857,30 @@ $('#resume').onclick=$('#close').onclick=()=>menu.close();
 input.oninput=()=>input.setCustomValidity('');
 $('form').onsubmit=e=>{e.preventDefault();load(input.value.trim());};
 window.onresize=view;
+
+// A second finger cancels the draft before the pinch changes the camera.
+let pinch=0;
+const playField=$('main');
+function span(touches) {
+  const [a,b]=touches;
+  return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+}
+playField.addEventListener('touchstart',e=>{
+  if(e.touches.length!==2) return;
+  drag=null;
+  preview();
+  pinch=span(e.touches);
+},{passive:true});
+playField.addEventListener('touchmove',e=>{
+  if(!pinch||e.touches.length!==2) return;
+  e.preventDefault();
+  const next=span(e.touches);
+  zoom(next/pinch);
+  pinch=next;
+},{passive:false});
+playField.addEventListener('touchend',()=>{pinch=0;});
+playField.addEventListener('touchcancel',()=>{pinch=0;});
+
+load(new URL(location.href).searchParams.get('seed')||'Terra');
+if(!cells) load('Terra');
+startSound();

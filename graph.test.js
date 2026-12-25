@@ -144,3 +144,7 @@ assert.deepEqual([0,1,2,3].map(n=>fracture(chain,chain[9],n).size),[3,6,12,12]);
 assert.equal(fracture([...chain,['x','y']],chain[0],2).has(chain[15]),false);
 assert.equal(fracture(chain.slice(0,2),chain[0],2).size,2);
 console.log('Connected cascading failure and acceleration passed');
+
+assert.deepEqual(advanceReserve(8,0,1,1000),{amount:20,damage:0});
+assert.deepEqual(advanceReserve(20,0,-2,12),{amount:0,damage:2});
+console.log('Bounded reserve and overextension passed');

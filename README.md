@@ -12,34 +12,6 @@ the origin or its dangling trail to remove it and move the origin to the
 remaining graph. The last build point and points on loops are protected. Other branches remain in place,
 even if disconnected. Undo restores the point and its connections.
 
-## Orbital defense
-
-Zoom all the way out or use Defense to see the black hole. Tap the black
-hole, pinch outward or scroll in to return to the same graph. On mobile,
-open Fleet in orbit to manage ships. The first graph edge starts a 35-second
-countdown. Graph upkeep and combat continue in either view. The menu and
-hidden browser tabs pause both.
-
-One scout starts in orbit. Spend 6 Resource 00 to launch another. Each
-colored recipe sends 25% of its yield to the shipyard by default. Set this
-share between 0% and 100% per recipe in orbit. A ship consumes 3,000 stored
-units of that recipe. Unused units survive a loop breaking. The eight fleet
-slots can be freed by retiring ships without a refund.
-
-| Void attack | Seek | Ship |
-| --- | --- | --- |
-| Swarms | Red through yellow | Flare, area damage |
-| Armor | Green through cyan | Lance, armor piercing |
-| Raiders | Blue through violet | Swift, rapid fire |
-
-Matching ships gain damage, range and targeting priority. Prism ships
-combine all ingredient specialties. Each additional distinct ingredient,
-higher polygon degree and rarity raise power, durability and fire rate.
-Ships orbit and fire automatically. Contact damages hulls. One breach
-costs one of the core’s 12 integrity points, or two for armor. Later waves
-mix attackers, increase their speed and durability, and add more intricate
-shapes. The run ends when the black hole is destroyed.
-
 ## Capture and production
 
 Graph edges can only connect transit points and the origin. Close a loop to
@@ -69,7 +41,7 @@ after empty loops dissolve is rejected in full. Removing or shortening
 paths frees their length. There is no passive refill. Restart plays the
 same seed again and New seed starts a fresh world.
 
-Production left after the shipyard allocation converts to white path. Every 400 units yield
+Resources immediately convert to white path. Every 400 units yield
 1 path for common, 2 for uncommon, 3 for rare, 4 for epic or 5 for mythic.
 Composites use the average multiplier weighted by each ingredient’s
 production. On small screens choose Yield to see the rates.
@@ -109,16 +81,18 @@ Enclosed colors stay illuminated and brighten slightly until the loop opens.
 
 ## Resource 00
 
-Start with 8 units in reserve. Every 35 path consumes one unit per second,
+Start with 8 units in reserve. Storage is capped at 20. Every 35 path consumes one unit per second,
 including branches, shared edges (charged once) and paths between loops.
 Each productive loop supplies one unit per second plus a bonus of 0.2 per
 rarity tier above Common, weighted by polygon count. Converting 10 units
 to one path spends that reserve.
 
-A deficit drains the reserve. At zero, the next section to fail thins and
-turns dashed. Up to three connected edges break after six seconds. If the
-deficit continues, up to six break four seconds later, then up to twelve
-every two seconds. Cover upkeep to stop the cascade and reset its speed. Trim branches, tighten the graph or capture more colors.
+A deficit drains the reserve. At zero, up to three connected edges fail after
+six seconds. If the deficit continues, up to six break four seconds later,
+then up to twelve every two seconds. Cover upkeep to stop the cascade.
+The drag preview includes new income from enclosed deposits and shows
+how long the reserve and grace period will last. The sidebar shows how
+much length the current graph can sustain or needs to shed. Trim branches, tighten the graph or capture more colors.
 Open tips fail first, then exposed edges of loops with the most perimeter
 per unit of income. Longest edges break ties. A broken loop releases any
 cells no longer enclosed. Undoing a failure restores the section with two
@@ -156,7 +130,7 @@ related value and gradient noise fields. A single world may omit rare pairs.
 Open index.html directly or run a local static server. Run `node world.test.js`
 to check deterministic generation, configuration, connectivity, spatial
 correlation and edge crossings. Run `node graph.test.js` and `node audio.test.js`
-for enclosure, resources, flow and music tests. Run `node defense.test.js` for waves, fleet limits and survival. No build step is required.
+for enclosure, resources, flow and music tests. No build step is required.
 
 world.js clips each region against weighted bisectors. A shared edge
 enables a straight connection between the two generating sites in the

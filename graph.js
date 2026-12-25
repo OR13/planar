@@ -464,7 +464,7 @@ if(typeof module!=='undefined') Object.assign(module.exports,{loopProducts,colla
 // Resource 00 pays for physical length, including inter-loop connectors.
 // Rank exposed edges by perimeter per unit of loop income. Protect shared
 // boundaries, and let an unproductive tip fail before opening any loop.
-const pathPerUnit=35, failureTime=6;
+const pathPerUnit=35, failureTime=6, reserveLimit=20;
 function collapseDelay(stage) {return Math.max(2,failureTime-2*stage);}
 // Expand through incident edges only, so the dashed warning exactly
 // covers the next connected break, even across junctions.
@@ -517,7 +517,7 @@ function maintenance(points,edges,bins) {
   return {income,upkeep:networkLength(points,edges)/(100*pathPerUnit),weakest};
 }
 function advanceReserve(amount,damage,net,seconds) {
-  if(net>=-1e-9) return {amount:amount+Math.max(0,net)*seconds,damage:0};
+  if(net>=-1e-9) return {amount:Math.min(reserveLimit,amount+Math.max(0,net)*seconds),damage:0};
   const uncovered=Math.max(0,seconds-amount/(-net));
   return {amount:Math.max(0,amount+net*seconds),damage:Math.min(failureTime,damage+uncovered)};
 }
