@@ -2,11 +2,11 @@
 
 [Play Planar](https://or13.github.io/planar/)
 
-Build a connected tree from the white origin. Hover over a node to see its
-possible connections. White rings mark adjacent steps, colored rings mark
-deposits and dim dots show transit cells. Hover over a ring to preview
-the route. Click a colored cell to route
-to it, or drag from a node to draw a branch. Drag open ground to pan.
+Click or tap any colored cluster to connect it to your tree. Hover to
+preview the route. The game finds the shortest added path from anywhere
+on the connected tree to any cell in the cluster. Existing branches
+are free to reuse. Selecting a connected cluster adds no extra links.
+Drag anywhere to pan. Dim dots mark transit cells used by automatic routes.
 
 ## Balance
 

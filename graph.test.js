@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {analyzeTree,optimizeTree,shortestPath,networkLength,rebalance,healthRate,fracture}=require("./graph");
+const {clusterRoute,analyzeTree,optimizeTree,shortestPath,networkLength,rebalance,healthRate,fracture}=require("./graph");
 const red={hue:0,sides:3,key:'0/3'},amber={hue:45,sides:7,key:'45/7'},cyan={hue:180,sides:7,key:'180/7'};
 const points={
   o:{x:0,y:0},m:{x:100,y:0},a:{x:200,y:0,...red},
@@ -38,4 +38,15 @@ for(const edges of [[],base,route('om ma bc'),route('om ma mb bc ca'),detour]) {
 }
 assert.equal(fracture(detour,detour[2],0).size,3);
 assert.equal(fracture(detour,detour[2],1).size,6);
+// Both cells belong to the same deposit. The best entry depends on
+// the whole tree, not the particular cell clicked.
+const terrain={...points,c:{...points.c,center:'a'}};
+function routeToPatch(edges) {
+  return clusterRoute(terrain,analyzeTree(terrain,edges,'o'),edges,'a',()=>{});
+}
+assert.deepEqual(routeToPatch([]),{tip:'a',added:base});
+assert.deepEqual(routeToPatch(route('od db')),{tip:'c',added:route('bc')});
+assert.deepEqual(routeToPatch(base),{tip:'a',added:[]});
+assert.deepEqual(routeToPatch(route('ma')),{tip:'a',added:route('om')});
+assert.deepEqual(routeToPatch(route('om db bc')),{tip:'a',added:route('ma')});
 console.log('Tree and balance tests passed');

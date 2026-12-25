@@ -53,7 +53,7 @@ $('#listen').onclick=toggleSound;
 $('#key').onchange=e=>sound?.tune(e.target.value);
 $('#volume').oninput=mix;
 document.addEventListener('visibilitychange',mix);
-let initialScale,world,visible=[],frameKey,radius,steps,tree,order=[],focusCell=null;
+let initialScale,world,visible=[],frameKey,radius,tree,order=[],focusCell=null;
 const edits=[],pairCache=new Map();
 let health=100,cycleAge=0,stage=0,threatened=new Set(),lastTick=0;
 const cycleDelay=3;
@@ -393,14 +393,6 @@ function load(name) {
   scale=initialScale=Math.min(1.15,Math.max(.46,map.clientWidth/1650));
   center();
 }
-function targets(from) {
-  const set=new Set(cells[from].neighbors.filter(id=>cells[id]));
-  for(const [a,b] of links) {
-    if(a===from) set.delete(b);
-    if(b===from) set.delete(a);
-  }
-  return set;
-}
 function render() {
   inventory();
   owned=new Set([home,...links.flat()]);
@@ -427,9 +419,11 @@ function drawGraph() {
   }).join('');
 }
 function draw() {
-  steps=targets(selected);
+  const connected=new Set(tree.sequence);
+  $('#selection').setAttribute('cx',cells[selected].x);
+  $('#selection').setAttribute('cy',cells[selected].y);
   for(const c of visible) {
-    const mine=owned.has(c.id), next=steps.has(c.id);
+    const mine=owned.has(c.id), claimed=!!c.count&&connected.has(c.center);
     const el=elements.get(c.id);
     if(!c.count) {
       el.classList.toggle('bridge',c.id!==home);
@@ -441,41 +435,31 @@ function draw() {
       }
     }
     el.classList.toggle('deposit',!!c.count);
-    el.classList.toggle('step',next);
     el.classList.toggle('owned',mine);
-    el.querySelector('.site').setAttribute('r',next?8:c.count?5:2.5);
-    el.classList.toggle('claimed',tree.claims.has(c.id));
+    el.querySelector('.site').setAttribute('r',c.count?5:2.5);
+    el.classList.toggle('claimed',claimed);
     el.classList.toggle('match',!!c.count && tree.needs.some(n=>c[n.key]===n.target[n.key]));
     el.classList.toggle('located',c.id===focusCell?.id);
-    el.classList.toggle('target',mine||next||c.count>0);
-    el.setAttribute('tabindex',mine||next||c.count>0?'0':'-1');
-    el.setAttribute('aria-disabled',String(!mine&&!next&&!c.count));
-    el.setAttribute('aria-pressed',String(mine));
+    el.classList.toggle('target',c.count>0);
+    el.setAttribute('tabindex',c.count>0?'0':'-1');
+    el.setAttribute('aria-disabled',String(!c.count));
+    el.setAttribute('aria-pressed',String(claimed));
   }
   preview();
   $('#undo').disabled=!edits.length;
   $('#score').textContent=`${links.length} edge${links.length===1?'':'s'} · ${tree.claims.size} connected`;
 }
-// Click and preview share the same routing and selection rules.
-function connection(id) {
-  if(steps.has(id)) return [selected,id];
-  if(!cells[id].count||tree.reached.has(id)) return null;
-  const nearest=Math.min(...[...tree.reached].map(v=>distance(cells[v],cells[id])));
-  return shortestPath(cells,tree.reached,new Set([id]),nearest*2+300,n=>{
-    if(tree.reached.has(n)) return false;
-    ensureSite(n);return true;
-  });
-}
 function choose(id) {
-  if(!cells[id]) return;
-  const path=connection(id);
-  if(path) addPath(path);
-  else if(owned.has(id)) {
-    selected=id;
+  const cell=cells[id];
+  if(!cell?.count) return;
+  const route=clusterRoute(cells,tree,links,cell.center,ensureSite);
+  if(!route) return notify('No route found.');
+  if(route.added.length) replaceEdges(links.concat(route.added),home,route.tip);
+  else {
+    selected=route.tip;
     draw();
-  } else if(cells[id].count) return notify('No route found.');
-  else return;
-  const {x,y}=cells[id];
+  }
+  const {x,y}=cells[selected];
   if(Math.abs(x-cx)*scale>map.clientWidth/2-80 || Math.abs(y-cy)*scale>map.clientHeight/2-80) center();
 }
 function view() {
@@ -502,50 +486,19 @@ map.onwheel=e=>{
 };
 let hovered=null;
 function preview(id) {
-  if(id && !drag && hovered===id) return;
-  elements.get(hovered)?.classList.remove('hovered');
-  hovered=id??null;
-  if(drag?.build && drag.moved) {
-    const path=drag.path;
-    const key=path.join('/');
-    if(drag.estimate?.key!==key) {
-      const projected=analyzeTree(cells,links.concat(asEdges(path)),home,order,partners);
-      const count=projected.needs.length;
-      drag.estimate={key,text:projected.cycles.length?'Loop · breaks in 3s':projected.detached?'Disconnected':
-        count?count+' unmet need'+(count===1?'':'s'):'Balanced'};
-    }
-  }
-  $('#draftCost').textContent=drag?.estimate?.text??'';
-  $('#draftCost').classList.toggle('short',!!drag?.estimate&&drag.estimate.text!=='Balanced');
-  let marker=cells[selected];
-  if(drag?.build && drag.moved) {
-    const path=drag.path;
-    const coords=path.map(id=>cells[id]);
-    const line=coords.map((p,i)=>{
-      if(!i) return 'M'+p.x+','+p.y;
-      if(i===coords.length-1) return 'L'+p.x+','+p.y;
-      const a=coords[i-1], b=coords[i+1];
-      return `L${.8*p.x+.2*a.x},${.8*p.y+.2*a.y}Q${p.x},${p.y} ${.8*p.x+.2*b.x},${.8*p.y+.2*b.y}`;
-    }).join('');
-    const tip=cells[path.at(-1)];
-    const ghost=drag.closed?'':`<line x1="${tip.x}" y1="${tip.y}" x2="${drag.last.x}" y2="${drag.last.y}"/>`;
-    $('#preview').innerHTML=`<path class="drawing" d="${line}"/>${ghost}`;
-    marker=tip;
-  } else {
-    const el=elements.get(id);
-    const path=el?.classList.contains('target')?connection(id):null;
-    const group=$('#preview');
-    group.classList.toggle('loop',!!path&&owned.has(id)&&tree.reached.has(id)&&tree.reached.has(selected));
-    if(path) {
-      el.classList.add('hovered');
-      group.innerHTML=asEdges(path).map(edgePath).join('');
-    } else if(owned.has(id)) {
-      el.classList.add('hovered');
-      group.innerHTML=[...targets(id)].map(n=>edgePath([id,n])).join('');
-    } else group.replaceChildren();
-  }
-  $('#selection').setAttribute('cx',marker.x);
-  $('#selection').setAttribute('cy',marker.y);
+  const patch=cells[id]?.count?cells[id].center:null;
+  if(patch===hovered) return;
+  hovered=patch;
+  const group=$('#preview');
+  group.replaceChildren();
+  for(const el of map.querySelectorAll('.hovered')) el.classList.remove('hovered');
+  if(patch===null) return;
+  for(const c of visible) if(c.center===patch) elements.get(c.id).classList.add('hovered');
+  const route=clusterRoute(cells,tree,links,patch,ensureSite);
+  if(!route) return;
+  const tip=cells[route.tip];
+  group.innerHTML=route.added.map(edgePath).join('')+
+    `<circle cx="${tip.x}" cy="${tip.y}" r="9"/>`;
 }
 // Routing must see the whole network, including offscreen chunks.
 function ensureSite(id) {
@@ -636,89 +589,22 @@ map.oncontextmenu=e=>{
 function worldPoint(e) {
   return new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM().inverse());
 }
-function addPath(path) {
-  if(path.length<2) return;
-  const next=links.concat(asEdges(path));
-  const prior=tree.cycles.length;
-  replaceEdges(next,home,path.at(-1));
-  if(tree.cycles.length>prior) {health=Math.max(1,health-15);showRisk();}
-}
-function beginStroke(id,p) {
-  drag.path=[owned.has(id)?id:selected];
-  drag.used=new Set(links.map(([a,b])=>linkKey(a,b)));
-  drag.visited=new Set(drag.path);
-  if(steps.has(id)&&!owned.has(id)) extendStroke(id);
-  trace(p);
-}
-function extendStroke(id) {
-  const tail=drag.path.at(-1);
-  // Avoid a tiny accidental triangular loop when the pointer grazes
-  // a point that was just visited. Deliberate single clicks still work.
-  if(drag.path.length>=3 && drag.path.at(-3)===id) return false;
-  drag.used.add(linkKey(tail,id));
-  drag.closed=drag.visited.has(id)||owned.has(id);
-  drag.visited.add(id);
-  drag.path.push(id);
-  return true;
-}
-function approach(p) {
-  if(drag.closed) return;
-  const tip=drag.path.at(-1), start=cells[tip];
-  const d=distance(start,p);
-  if(d<29) return;
-  // Hysteresis keeps small hand movements from switching cells.
-  let next, best=d-13;
-  for(const id of start.neighbors) {
-    ensureSite(id);
-    if(drag.used.has(linkKey(tip,id))) continue;
-    const gap=distance(p,cells[id]);
-    if(gap<best && gap<86) {best=gap;next=id;}
-  }
-  if(next) {extendStroke(next);return;}
-  if(d<115) return;
-  // Fill gaps in fast pointer strokes.
-  let goal,nearest=85;
-  const i=Math.floor(p.x/100),j=Math.floor(p.y/100);
-  for(let u=i-1;u<=i+1;u++) for(let v=j-1;v<=j+1;v++) {
-    const id=siteKey(u,v);
-    ensureSite(id);
-    const c=cells[id],gap=distance(c,p);
-    if(gap<nearest && !drag.visited.has(id)) {goal=id;nearest=gap;}
-  }
-  if(!goal) return;
-  const route=shortestPath(cells,[tip],new Set([goal]),d*2+155,(id,from)=>{
-    if(drag.used.has(linkKey(id,from)) || drag.visited.has(id)) return false;
-    ensureSite(id);
-    return true;
-  },q=>.5*Math.abs((q.x-start.x)*(p.y-start.y)-(q.y-start.y)*(p.x-start.x))/d);
-  if(route) for(const id of route.slice(1)) if(!extendStroke(id)||drag.closed) break;
-}
-function trace(p) {
-  const dx=p.x-drag.last.x,dy=p.y-drag.last.y;
-  const samples=Math.ceil(Math.hypot(dx,dy)/22);
-  for(let i=1;i<=samples;i++)
-    approach({x:drag.last.x+dx*i/samples,y:drag.last.y+dy*i/samples});
-  drag.last=p;
-  preview();
-}
 map.onpointerdown=e=>{
   if(!e.isPrimary||e.button!==0||e.ctrlKey) return;
   preview();
   const id=e.target.closest('[data-id]')?.dataset.id;
-  drag={x:e.clientX,y:e.clientY,cx,cy,id,last:worldPoint(e),build:owned.has(id)||steps.has(id)};
+  drag={x:e.clientX,y:e.clientY,cx,cy,id};
   map.setPointerCapture(e.pointerId);
 };
 map.onpointermove=e=>{
   if(!e.isPrimary) return;
   if(!drag) {preview(e.target.closest('[data-id]')?.dataset.id);return;}
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-  if(!drag.moved && Math.hypot(dx,dy)>4) {
-    drag.moved=true;
-    if(drag.build) {beginStroke(drag.id,worldPoint(e));return;}
-  }
-  if(!drag.moved) return;
-  if(drag.build) trace(worldPoint(e));
-  else {cx=drag.cx-dx/scale;cy=drag.cy-dy/scale;view();}
+  if(!drag.moved && Math.hypot(dx,dy)<=5) return;
+  drag.moved=true;
+  cx=drag.cx-dx/scale;
+  cy=drag.cy-dy/scale;
+  view();
 };
 map.onpointerup=e=>{
   if(!e.isPrimary||!drag) return;
@@ -732,29 +618,18 @@ map.onpointerup=e=>{
       lastTap=null;
       // Fold any first-click edit into the same undo step.
       const n=edits.length;
-      if(first.refund!==null&&edits.at(-1)===first.entry) {
-        health=first.refund;
-        undo();
-        first.entry=null;
-      }
       balanceTree();
       if(first.entry && edits[n-1]===first.entry && edits.length===n+1) edits.pop();
     } else {
-      const n=edits.length,priorHealth=health,priorCycles=tree.cycles.length;
+      const n=edits.length;
       if(id!=null) choose(id);
-      lastTap={refund:tree.cycles.length>priorCycles?priorHealth:null,time:now,x:e.clientX,y:e.clientY,entry:edits.length>n?edits.at(-1):null};
+      lastTap={time:now,x:e.clientX,y:e.clientY,entry:edits.length>n?edits.at(-1):null};
     }
     preview();
     return;
   }
   lastTap=null;
-  if(drag.build) {
-    trace(worldPoint(e));
-    const path=drag.path;
-    drag=null;
-    addPath(path);
-  } else drag=null;
-  preview();
+  drag=null;
 };
 map.onlostpointercapture=()=>{if(drag){drag=null;draw();}};
 map.onpointerleave=()=>preview();
@@ -815,7 +690,7 @@ input.oninput=()=>input.setCustomValidity('');
 $('form').onsubmit=e=>{e.preventDefault();load(input.value.trim());};
 window.onresize=view;
 
-// A second finger cancels the draft before the pinch changes the camera.
+// A second finger cancels the pan before the pinch changes the camera.
 let pinch=0;
 const playField=$('main');
 function span(touches) {

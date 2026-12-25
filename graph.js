@@ -25,8 +25,8 @@ function networkLength(points,edges) {
 }
 
 // Multi-source A*. The straight-line distance to the closest destination
-// is a lower bound for both network and stroke routing.
-function shortestPath(points,sources,ends,limit,allowed,extra=()=>0) {
+// is a lower bound when every edge costs its geometric length.
+function shortestPath(points,sources,ends,limit,allowed,built=null) {
   const heap=[],best=new Map(),parent=new Map();
   const dynamic=typeof ends==='function';
   function visit(id,g,from) {
@@ -34,7 +34,7 @@ function shortestPath(points,sources,ends,limit,allowed,extra=()=>0) {
     const p=points[id];
     let h=Infinity;
     // With many terminals, Dijkstra avoids scanning every goal per visit.
-    if(dynamic||ends.size>24) h=0;
+    if(dynamic||built||ends.size>24) h=0;
     else for(const goal of ends) h=Math.min(h,distance(p,points[goal]));
     const f=g+h;
     if(f>=limit) return;
@@ -71,10 +71,23 @@ function shortestPath(points,sources,ends,limit,allowed,extra=()=>0) {
     for(const n of p.neighbors) {
       if(!allowed(n,id)) continue;
       const q=points[n];
-      if(q) visit(n,g+distance(p,q)+extra(q),id);
+      if(q) visit(n,g+(built?.has(linkKey(id,n))?0:distance(p,q)),id);
     }
   }
   return null;
+}
+// Multi-source Dijkstra stops on the cheapest cell of the requested
+// patch. Detached branches can be reused without paying for them twice.
+function clusterRoute(points,tree,edges,center,ensure) {
+  const built=tree.detached?new Set(edges.map(e=>linkKey(...e))):null;
+  const path=shortestPath(points,tree.reached,id=>points[id].count&&points[id].center===center,
+    Infinity,id=>{
+      if(tree.reached.has(id)) return false;
+      ensure(id);
+      return !!points[id];
+    },built);
+  if(!path) return null;
+  return {tip:path.at(-1),added:asEdges(path).filter(e=>!built?.has(linkKey(...e)))};
 }
 function asEdges(path) {return path.slice(1).map((b,i)=>[path[i],b]);}
 
@@ -272,5 +285,5 @@ function rebalance(points,edges,root,order,partners,ensure) {
     return {edges:shorter,order:final.sequence};
   return {edges:next,order:state.sequence};
 }
-if(typeof module!=='undefined') module.exports={analyzeTree,optimizeTree,shortestPath,networkLength,
+if(typeof module!=='undefined') module.exports={clusterRoute,analyzeTree,optimizeTree,shortestPath,networkLength,
   balanceNeeds,healthRate,fracture,rebalance};

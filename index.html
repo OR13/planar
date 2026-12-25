@@ -18,19 +18,12 @@
 <div id="play"><main>
 <svg id="map" aria-label="Voronoi world" role="group" tabindex="0">
 <defs>
-<radialGradient id="candidate">
-  <stop offset="0.42" stop-color="#000"/>
-  <stop offset="0.63" stop-color="#151515"/>
-  <stop offset="0.8" stop-color="#777"/>
-  <stop offset="0.96" stop-color="#fff"/>
-</radialGradient>
 <mask id="fog" maskUnits="userSpaceOnUse" x="-1000" y="-1000" width="3500" height="3100">
   <image id="lights" x="-1000" y="-1000" width="3500" height="3100"/>
 </mask>
 </defs>
 <g mask="url(#fog)"><g id="terrain"></g><g id="network"><path id="edges"/><path id="detached"/><path id="weak"/><g id="nodes"/><circle id="selection" r="7"/></g></g><g id="preview"/>
 </svg>
-<div id="draftCost"></div>
 <output id="hint" role="status"></output>
 <div id="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="center" aria-label="Center on selection">◎</button><button id="zoomOut" aria-label="Zoom out">−</button><output id="level"></output></div>
 </main>
@@ -50,11 +43,11 @@
 <p id="audioStatus" role="status">Brown noise plays here. On the map, each new edge adds a note. Branches add rhythm and loops add echoes.</p>
 <button id="resume">Return to map →</button>
 <h3>Keep the tree balanced</h3>
-<p>Hover over a colored cell or a white ring to preview its route. Click to connect, or drag from a white node. Shapes ask for colors and colors ask for shapes. Select a need to locate a match, then connect the marked cell. Any matching cell counts.</p>
+<p>Hover over a colored cluster to preview the shortest connection. Click or tap anywhere on it to build the path automatically. Shapes ask for colors and colors ask for shapes. Select a need to locate a match, then connect the marked cell. Any matching cell counts.</p>
 <p>Double-click or double-tap the map to reconnect branches, remove loops and seek nearby matches. Press B with the map focused for the same action. Undo restores the previous layout.</p>
 <p>Meet every need to recover health. Unmet needs and disconnected branches drain it. Longer trees drain faster. At zero, dashed edges break.</p>
 <p>Loops break in three seconds. Right-click a dashed loop edge to cut it, a node to prune it, or open ground to shorten the tree. The menu pauses play.</p>
-<p>Drag empty ground to pan. Scroll or pinch to zoom. Press ◎ to return to your selection.</p>
+<p>Drag anywhere to pan. Scroll or pinch to zoom. Press ◎ to return to your selection.</p>
 <h3>World seed</h3>
 <p>Enter a name and press Return. Copy the URL to share the starting world. For custom rules, try</p>
 <code>Prism|0,60,120,240,300|3,4,6,7|2</code>

@@ -87,7 +87,6 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 
 #preview {pointer-events:none;stroke:white;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #preview line {stroke-dasharray:5 6}
-#preview .drawing {stroke-width:2.5;opacity:.85}
 
 #score {font:12px var(--mono);margin:6px 0 20px;color:#818b90}
 #seed {min-width:0;flex:1}
@@ -102,7 +101,6 @@ kbd {font:11px var(--mono)}
  nav button {padding:0 5px;font-size:12px}
  h1 {font-size:21px;gap:4px}
  h1 svg {width:22px}
- #draftCost {left:8px;font-size:11px}
 }
 
 
@@ -141,19 +139,16 @@ kbd {font:11px var(--mono)}
 #detached {opacity:.35}
 #weak {stroke:#ffc369;stroke-dasharray:9 5}
 #weak.danger {stroke:#ff746a;stroke-dasharray:5 4;stroke-width:2}
-#draftCost {position:absolute;bottom:18px;left:18px;pointer-events:none;color:#81dfb1;background:#080b0de6;font:12px var(--mono);padding:10px}
-#draftCost:empty {display:none}
-#draftCost.short {color:#ffc369}
 #hint {top:auto;bottom:56px}
 @media(max-width:600px) {
  #hint {max-width:66%}
 }
 
 .site {pointer-events:none;fill:#646d76}
-.deposit .site,.step .site {fill:#030507;stroke:white;stroke-width:1.2;vector-effect:non-scaling-stroke}
+.deposit .site {fill:#030507;stroke:white;stroke-width:1.2;vector-effect:non-scaling-stroke}
 .deposit .site {stroke:hsl(var(--h) 95% 76%)}
-.step .site {fill:url(#candidate);stroke:white}
-.owned .site {display:none}
-#terrain .hovered .zone {stroke:white;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.claimed .site,.owned .site {display:none}
+#terrain .hovered .zone {fill:hsl(var(--h) 58% calc(10% + 21% * var(--fade)))}
+#terrain .hovered .glyphs {fill:hsl(var(--h) 96% 72%)}
+#preview circle {vector-effect:non-scaling-stroke}
 #preview line {vector-effect:non-scaling-stroke}
-#preview.loop {stroke:#ff746a}
