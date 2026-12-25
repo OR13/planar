@@ -3,8 +3,8 @@
 [Play Planar](https://or13.github.io/planar/)
 
 Drag from the selected white point or an existing junction in the stream.
-A dashed line previews the next connection. The temporary path disappears
-on release, leaving moving particles. Click or use Tab and Enter for single steps.
+Trace a rough outline around a deposit. The preview follows nearby transit
+points and snaps to the network near the end of a loop. Release to build. Click or use Tab and Enter for single steps.
 Drag away from the graph to pan. Scroll to zoom. Use Menu → Undo last move or press ⌘Z / Ctrl+Z.
 
 Right-click a graph point to remove it and its incident edges. The origin
@@ -18,14 +18,16 @@ collect the colored cells whose centers lie inside. Overlapping loops count
 each cell once. Undoing a capture reduces the rate but keeps accrued units.
 
 The sidebar combines matching hue and side counts and sorts by hue, then
-descending side count. Each group generates `polygon count × (1 + elevation)`
+descending side count. Each group generates `sides × polygon count × (1 + 0.08 × elevation)`
 units per second, where elevation is hue divided by the greater of 285 and
 the highest configured hue. On small screens choose Yield to see the panel.
 
-Right-click inside a loop to try to shorten it. The solver searches for
-inward shortcuts between transit sites while keeping the origin, junctions,
-shared boundaries and captured centers. A successful pull is one undo step.
-Some loops have no shorter local route.
+Right-click inside a loop or on open ground to optimize the whole graph.
+Multi-source A* reroutes paths between loops, letting connections move
+along their boundaries. The solver alternates these searches with inward
+shortcuts on every loop. It keeps endpoints, branch junctions and enclosed
+resources. This is a length-reducing heuristic, not a proof of global
+optimality. One undo restores the complete previous layout.
 
 ## Terrain and visibility
 

@@ -20,7 +20,7 @@ const captures=harvest(world,poly,new Map());
 const claimed=new Map(captures.map(c=>[c.id,c]));
 assert.equal(claimed.size,4);
 assert.equal(harvest(world,poly,claimed).length,0);
-assert.deepEqual(collection(claimed).map(g=>[g.key,g.count,g.rate]),[['0/10',2,2],['0/7',2,2],['285/12',5,10]]);
+assert.deepEqual(collection(claimed).map(g=>[g.key,g.count,+g.rate.toFixed(2)]),[['0/10',2,20],['0/7',2,14],['285/12',5,64.8]]);
 const tree=solveFlow(p,edges,'a',[]);
 assert(tree.nodes.get('b').p>tree.nodes.get('c').p);
 assert.equal(tree.nodes.get('d').p,0);
@@ -52,3 +52,28 @@ const guarded=new Map([...claimed,['z',{x:50,y:-10}]]);
 assert.equal(tighten(sites,boundary,inside,'a',guarded).status,'tight');
 assert.equal(faces(sites,[...shorter.edges,['a','c']]).length,2);
 console.log('Enclosure tightening retained junctions and protected resources');
+
+const {tightenNetwork,networkLength}=require('./graph');
+for(let sides=3;sides<12;sides++) {
+  const output=(n,height)=>collection(new Map([[0,{count:1,sides:n,height,hue:0}]]))[0].rate;
+  assert(output(sides,1)<output(sides+1,0));
+}
+// Two protected squares, a detour, a shorter crossing, and an invalid
+// shortcut through a colored site. The optimum moves both attachments.
+const coords=[[0,0],[2,0],[2,2],[0,2],[8,0],[10,0],[10,2],[8,2],
+  [3,-3],[6,-3],[4,2],[6,2],[5,0],[4,2.5]];
+const network=Object.fromEntries(coords.map(([x,y],i)=>[String(i),{x,y,neighbors:[],count:i===12?2:0}]));
+const route=s=>s.split(' ').slice(1).map((id,i)=>[s.split(' ')[i],id]);
+const old=[...route('0 1 2 3 0'),...route('4 5 6 7 4'),...route('1 8 9 4')];
+for(const [u,v] of [...old,...route('2 10 11 7'),...route('1 12 4')]){
+  network[u].neighbors.push(v);
+  network[v].neighbors.push(u);
+}
+const loot=new Map([[0,{x:1,y:1}],[1,{x:9,y:1}]]);
+const optimized=tightenNetwork(network,old,'0',loot);
+assert(optimized && optimized.saved>0);
+assert.equal(networkLength(network,optimized.edges),22);
+assert(!optimized.edges.flat().includes('12'));
+assert.equal(faces(network,optimized.edges).length,2);
+assert.equal(tightenNetwork(network,optimized.edges,'0',loot),null);
+console.log('Side rates and shortest inter-loop connector passed');

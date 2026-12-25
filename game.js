@@ -77,7 +77,7 @@ function inventory() {
       return [16+14*Math.cos(a),16+14*Math.sin(a)].join(',');
     }).join(' ');
     return `<div class="item"><svg width="30" height="30" viewBox="0 0 32 32"><polygon points="${pts}" fill="hsl(${g.hue} 85% 60%)"/></svg>
-      <div>${g.hue}° · ${g.sides} sides<small>${g.count} × ${g.modifier.toFixed(2)}</small></div>
+      <div>${g.hue}° · ${g.sides} sides<small>${g.sides} × ${g.count} × ${g.modifier.toFixed(3)}</small></div>
       <b>+${g.rate.toFixed(2)}/s</b></div>`;
   }).join('');
 }
@@ -332,28 +332,19 @@ function draw() {
   $('#undo').disabled=!links.length&&!edits.length;
   $('#score').textContent=`${links.length} edge${links.length===1?'':'s'} · ${captured.size} enclosed`;
 }
-function choose(id,building=false) {
+function choose(id) {
   if(!cells[id] || cells[id].count) {
     notify('Surround colored cells to capture them.');
     return;
   }
   if(steps.has(id)) {
-    const cycle=owned.has(id)?closeCycle(links,selected,id):[];
-    const found=cycle.length?harvest(world,cycle.map(v=>cells[v]),captured):[];
-    historyOfMoves.push({cycle,found});
-    links.push([selected,id]);
-    if(building && drag) drag.path.push(id);
-    selected=id;
-    for(const c of found) captured.set(c.id,c);
-    if(found.length) inventory();
-    render();
-    if(found.length) notify(`Captured ${found.length} colored cells.`);
-  } else if(owned.has(id) && !building) {
+    addPath([selected,id]);
+  } else if(owned.has(id)) {
     selected=id;
     draw();
   } else return;
   const {x,y}=cells[id];
-  if(!building && (Math.abs(x-cx)*scale>map.clientWidth/2-80 || Math.abs(y-cy)*scale>map.clientHeight/2-80)) center();
+  if(Math.abs(x-cx)*scale>map.clientWidth/2-80 || Math.abs(y-cy)*scale>map.clientHeight/2-80) center();
 }
 function view() {
   const w=map.clientWidth/scale,h=map.clientHeight/scale;
@@ -377,19 +368,37 @@ map.onwheel=e=>{
   zoom(Math.exp(-e.deltaY*.002),e.clientX-box.left-box.width/2,e.clientY-box.top-box.height/2);
 };
 function preview(id) {
-  const route=drag?.build && drag.moved ? drag.path : [];
-  const line=route.length>1?`<polyline class="drawing" points="${route.map(n=>cells[n].x+','+cells[n].y).join(' ')}"/>`:'';
-  const next=steps.has(id)?edgePath([selected,id]):'';
-  $('#preview').innerHTML=line+next;
+  if(drag?.build && drag.moved) {
+    const path=drag.path.concat(drag.snap);
+    const coords=path.map(id=>cells[id]);
+    const line=coords.map((p,i)=>{
+      if(!i) return 'M'+p.x+','+p.y;
+      if(i===coords.length-1) return 'L'+p.x+','+p.y;
+      const a=coords[i-1], b=coords[i+1];
+      return `L${.8*p.x+.2*a.x},${.8*p.y+.2*a.y}Q${p.x},${p.y} ${.8*p.x+.2*b.x},${.8*p.y+.2*b.y}`;
+    }).join('');
+    const tip=cells[path.at(-1)];
+    const ghost=drag.snap.length?'':`<line x1="${tip.x}" y1="${tip.y}" x2="${drag.last.x}" y2="${drag.last.y}"/>`;
+    $('#preview').innerHTML=`<path class="drawing" d="${line}"/>${ghost}`;
+    $('#nodes').innerHTML=`<circle cx="${tip.x}" cy="${tip.y}" r="7" fill="white"/>`;
+  } else $('#preview').innerHTML=steps.has(id)?edgePath([selected,id]):'';
 }
-function pull(point) {
-  const result=tighten(cells,links,point,home,captured);
-  if(result.status!=='changed') {
-    notify(result.status==='tight'?'No shorter path found.':'Right-click inside a closed loop.');
+// Routing must see the whole network, including offscreen chunks.
+function ensureSite(id) {
+  if(cells[id]) return;
+  const [i,j]=id.split(',').map(Number);
+  for(const c of world.chunk(Math.floor(i/COLS),Math.floor(j/ROWS))) cells[c.id]=c;
+}
+function pull() {
+  const result=tightenNetwork(cells,links,home,captured,ensureSite);
+  if(!result) {
+    notify('No shorter route found.');
     return;
   }
-  replaceEdges(result.edges,result.ring[0]);
-  notify('Loop tightened. Undo to restore it.');
+  const remaining=[...new Set(result.edges.flat())];
+  const nearest=remaining.reduce((a,b)=>distance(cells[a],cells[selected])<distance(cells[b],cells[selected])?a:b);
+  replaceEdges(result.edges,nearest);
+  notify('Network tightened. Undo to restore it.');
 }
 
 // Topology edits retain captures. Store the previous graph as one undo
@@ -425,57 +434,116 @@ map.oncontextmenu=e=>{
     if(d<distance) {closest=id;distance=d;}
   }
   if(closest) removePoint(closest);
-  else pull(point);
+  else pull();
 };
 function worldPoint(e) {
   return new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM().inverse());
 }
-// Sample fast drags between events, snapping only to a valid neighbor.
+// Store each edge for Undo, but update fog, pressure and audio just
+// once per stroke instead of rebuilding the entire world on pointermove.
+function addPath(path) {
+  const count=captured.size;
+  for(const [a,b] of asEdges(path)) {
+    const cycle=owned.has(b)?closeCycle(links,a,b):[];
+    const found=cycle.length?harvest(world,cycle.map(v=>cells[v]),captured):[];
+    historyOfMoves.push({cycle,found});
+    links.push([a,b]);
+    owned.add(b);
+    for(const c of found) captured.set(c.id,c);
+  }
+  selected=path.at(-1);
+  const gain=captured.size-count;
+  if(gain) {inventory();notify(`Captured ${gain} colored cell${gain===1?'':'s'}.`);}
+  render();
+}
+function beginStroke(id,p) {
+  drag.path=[owned.has(id)?id:selected];
+  drag.used=new Set(links.map(([a,b])=>linkKey(a,b)));
+  drag.visited=new Set(drag.path);
+  drag.snap=[];
+  if(steps.has(id)&&!owned.has(id)) extendStroke(id);
+  trace(p);
+}
+function extendStroke(id) {
+  const tail=drag.path.at(-1);
+  // Avoid a tiny accidental triangular loop when the pointer grazes
+  // a point that was just visited. Deliberate single clicks still work.
+  if(drag.path.length>=3 && drag.path.at(-3)===id) return false;
+  drag.used.add(linkKey(tail,id));
+  drag.closed=drag.visited.has(id)||owned.has(id);
+  drag.visited.add(id);
+  drag.path.push(id);
+  return true;
+}
+function approach(p) {
+  const tip=drag.path.at(-1), start=cells[tip];
+  const d=distance(start,p);
+  if(d<29) return;
+  // Hysteresis keeps small hand movements from switching cells.
+  let next, best=d-13;
+  for(const id of start.neighbors) {
+    ensureSite(id);
+    if(cells[id].count || drag.used.has(linkKey(tip,id))) continue;
+    const gap=distance(p,cells[id]);
+    if(gap<best && gap<86) {best=gap;next=id;}
+  }
+  if(next) {extendStroke(next);return;}
+  if(d<115) return;
+  // Bridge gaps where a rough outline clips the colored terrain.
+  let goal,nearest=85;
+  const i=Math.floor(p.x/100),j=Math.floor(p.y/100);
+  for(let u=i-1;u<=i+1;u++) for(let v=j-1;v<=j+1;v++) {
+    const id=siteKey(u,v);
+    ensureSite(id);
+    const c=cells[id],gap=distance(c,p);
+    if(!c.count && gap<nearest && !drag.visited.has(id)) {goal=id;nearest=gap;}
+  }
+  if(!goal) return;
+  const route=shortestPath(cells,[tip],new Set([goal]),d*2+155,(id,from)=>{
+    if(drag.used.has(linkKey(id,from)) || drag.visited.has(id)) return false;
+    ensureSite(id);
+    return true;
+  },q=>.5*Math.abs((q.x-start.x)*(p.y-start.y)-(q.y-start.y)*(p.x-start.x))/d);
+  if(route) for(const id of route.slice(1)) if(!extendStroke(id)) break;
+}
+function closure(p) {
+  if(drag.closed || drag.path.length<4) return [];
+  const tip=drag.path.at(-1), goals=new Set();
+  const tolerance=Math.min(145,Math.max(88,52/scale));
+  for(const id of [...owned,...drag.path.slice(0,-2)]) {
+    if(id!==tip && id!==drag.path.at(-3) && distance(cells[id],p)<=tolerance && !drag.used.has(linkKey(tip,id))) goals.add(id);
+  }
+  if(!goals.size) return [];
+  const route=shortestPath(cells,[tip],goals,240,(id,from)=>{
+    if(drag.used.has(linkKey(from,id))) return false;
+    ensureSite(id);
+    return goals.has(id)||(!drag.visited.has(id)&&!owned.has(id));
+  });
+  return route?.slice(1)??[];
+}
 function trace(p) {
   const dx=p.x-drag.last.x,dy=p.y-drag.last.y;
-  const samples=Math.max(1,Math.ceil(Math.hypot(dx,dy)/14));
-  for(let i=1;i<=samples;i++) {
-    const x=drag.last.x+dx*i/samples, y=drag.last.y+dy*i/samples;
-    let best=null, dist=Math.min(34,Math.hypot(cells[selected].x-x,cells[selected].y-y)*.85);
-    for(const id of steps) {
-      const d=Math.hypot(cells[id].x-x,cells[id].y-y);
-      if(d<dist) {best=id;dist=d;}
-    }
-    if(best) choose(best,true);
-  }
+  const samples=Math.ceil(Math.hypot(dx,dy)/22);
+  for(let i=1;i<=samples;i++)
+    approach({x:drag.last.x+dx*i/samples,y:drag.last.y+dy*i/samples});
   drag.last=p;
-  let closest, distance=Infinity;
-  const source=cells[selected];
-  const dxp=p.x-source.x,dyp=p.y-source.y;
-  if(Math.hypot(dxp,dyp)>9) for(const id of steps) {
-    const q=cells[id],x=q.x-source.x,y=q.y-source.y;
-    const angle=(dxp*x+dyp*y)/(Math.hypot(x,y)*Math.hypot(dxp,dyp));
-    const d=Math.hypot(q.x-p.x,q.y-p.y);
-    if(angle>.75 && d<distance) {closest=id;distance=d;}
-  }
-  preview(closest);
+  drag.snap=closure(p);
+  preview();
 }
 map.onpointerdown=e=>{
   if(!e.isPrimary||e.button!==0||e.ctrlKey) return;
   preview();
   const id=e.target.closest('[data-id]')?.dataset.id;
-  drag={path:[owned.has(id)?id:selected],x:e.clientX,y:e.clientY,cx,cy,id,last:worldPoint(e),build:owned.has(id)||steps.has(id)};
+  drag={x:e.clientX,y:e.clientY,cx,cy,id,last:worldPoint(e),build:owned.has(id)||steps.has(id)};
   map.setPointerCapture(e.pointerId);
 };
 map.onpointermove=e=>{
   if(!e.isPrimary) return;
-  if(!drag) {
-    const id=e.target.closest('[data-id]')?.dataset.id;
-    preview(id);
-    return;
-  }
+  if(!drag) {preview(e.target.closest('[data-id]')?.dataset.id);return;}
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-  if(!drag.moved && Math.hypot(dx,dy)>5) {
+  if(!drag.moved && Math.hypot(dx,dy)>4) {
     drag.moved=true;
-    if(drag.build) {
-      if(owned.has(drag.id)) {selected=drag.id;draw();}
-      else choose(drag.id,true);
-    }
+    if(drag.build) {beginStroke(drag.id,worldPoint(e));return;}
   }
   if(!drag.moved) return;
   if(drag.build) trace(worldPoint(e));
@@ -483,12 +551,18 @@ map.onpointermove=e=>{
 };
 map.onpointerup=e=>{
   if(!e.isPrimary||!drag) return;
-  if(drag.moved && drag.build) trace(worldPoint(e));
-  else if(!drag.moved && drag.id!=null) choose(drag.id);
-  drag=null;
+  if(drag.moved && drag.build) {
+    trace(worldPoint(e));
+    const path=drag.path.concat(drag.snap);
+    drag=null;
+    addPath(path);
+  } else {
+    if(!drag.moved && drag.id!=null) choose(drag.id);
+    drag=null;
+  }
   preview();
 };
-map.onlostpointercapture=()=>{drag=null;preview();};
+map.onlostpointercapture=()=>{if(drag){drag=null;draw();}};
 map.onpointerleave=()=>preview();
 map.onfocusout=()=>preview();
 map.onfocusin=e=>{

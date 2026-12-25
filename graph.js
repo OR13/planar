@@ -47,11 +47,11 @@ function collection(claimed) {
   const groups=new Map();
   for(const c of claimed.values()) {
     const key=c.hue+'/'+c.sides;
-    if(!groups.has(key)) groups.set(key,{key,hue:c.hue,sides:c.sides,count:0,modifier:1+c.height});
+    if(!groups.has(key)) groups.set(key,{key,hue:c.hue,sides:c.sides,count:0,modifier:1+.08*c.height});
     groups.get(key).count+=c.count;
   }
   return [...groups.values()].sort((a,b)=>a.hue-b.hue||b.sides-a.sides)
-    .map(g=>({...g,rate:g.count*g.modifier}));
+    .map(g=>({...g,rate:g.sides*g.count*g.modifier}));
 }
 
 // Unit pressure at the origin. Ends drain to zero. Each internal
@@ -153,11 +153,11 @@ function faces(points,edges) {
 // Pull a boundary inward along legal chords or unused interior sites.
 // Each accepted replacement reduces perimeter and area, retains branch
 // junctions, and keeps all captured resource centers inside.
-function tighten(points,edges,click,origin,claimed) {
+function tighten(points,edges,click,origin,claimed,boundary,ensure=()=>{}) {
   const boundaries=faces(points,edges);
   const poly=ids=>ids.map(id=>points[id]);
   const area=ids=>signedArea(poly(ids));
-  let ring=boundaries.filter(ids=>enclosed(click,poly(ids))).sort((a,b)=>area(a)-area(b))[0];
+  let ring=boundary || boundaries.filter(ids=>enclosed(click,poly(ids))).sort((a,b)=>area(a)-area(b))[0];
   if(!ring) return {status:'outside'};
   const degree=new Map(),shared=new Map();
   for(const id of edges.flat()) degree.set(id,(degree.get(id)||0)+1);
@@ -169,23 +169,40 @@ function tighten(points,edges,click,origin,claimed) {
   const blocked=new Set(fixed.flat());
   const initial=poly(ring);
   const keep=[...claimed.values()].filter(p=>enclosed(p,initial));
-  if(!keep.length) keep.push(click);
+  if(!keep.length && click) keep.push(click);
   const dist=(a,b)=>Math.hypot(points[a].x-points[b].x,points[a].y-points[b].y);
   let changed=false;
   for(let pass=0;pass<128;pass++) {
     const n=ring.length, current=poly(ring), before=signedArea(current);
     const used=new Set([...blocked,...ring]);
     let best=null, saving=.001;
+    // Look beyond adjacent corners. Test successively longer segments
+    // of the boundary against shortest paths through its interior.
+    const spans=new Set([5,9,Math.floor(n/4),Math.floor(n/3),Math.floor(n/2)]);
+    const interior=new Map();
     for(let i=0;i<n;i++) {
       const arc=ring.slice(i).concat(ring.slice(0,i));
       const a=arc[0];
       let length=dist(a,arc[1]);
-      for(let j=2;j<=Math.min(10,n-1);j++) {
+      for(let j=2;j<=Math.min(Math.max(10,Math.floor(n/2)),n-1);j++) {
         const b=arc[j], mid=arc[j-1];
         if(mid===origin || degree.get(mid)>2 || shared.get(linkKey(arc[j-2],mid))>1 ||
           shared.get(linkKey(mid,b))>1) break;
         length+=dist(mid,b);
+        if(length-distance(points[a],points[b])<=saving) continue;
         const alternatives=[];
+        if(j>=4 && spans.has(j) && i%Math.max(1,Math.floor(j/5))===0) {
+          const path=shortestPath(points,[a],new Set([b]),length-saving,(id,from)=>{
+            if(other.has(linkKey(id,from))) return false;
+            if(id===b) return true;
+            if(used.has(id)) return false;
+            ensure(id);
+            if(!interior.has(id)) interior.set(id,!!points[id] && !points[id].count && enclosed(points[id],current));
+            return interior.get(id);
+          });
+          if(path) alternatives.push(path.slice(1,-1));
+        }
+        if(j>10 && !alternatives.length) continue;
         if(j<n-1 && points[a].neighbors.includes(b)) alternatives.push([]);
         for(const v of points[a].neighbors) {
           if(used.has(v)||!points[v]||points[v].count||!points[v].neighbors.includes(b)) continue;
@@ -218,3 +235,145 @@ function tighten(points,edges,click,origin,claimed) {
   return {status:'changed',edges:fixed.concat(ring.map((id,i)=>[id,ring[(i+1)%ring.length]])),ring};
 }
 if(typeof module!=='undefined') Object.assign(module.exports,{faces,tighten,signedArea});
+
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function networkLength(points,edges) {
+  return edges.reduce((s,[a,b])=>s+distance(points[a],points[b]),0);
+}
+
+// Multi-source A*. The straight-line distance to the closest destination
+// is a lower bound for both network and stroke routing.
+function shortestPath(points,sources,ends,limit,allowed,extra=()=>0) {
+  const heap=[],best=new Map(),parent=new Map();
+  function visit(id,g,from) {
+    if(g>=(best.get(id)??limit)) return;
+    const p=points[id];
+    let h=Infinity;
+    for(const goal of ends) h=Math.min(h,distance(p,points[goal]));
+    const f=g+h;
+    if(f>=limit) return;
+    best.set(id,g);
+    parent.set(id,from);
+    let i=heap.length;
+    while(i>0) {
+      const j=(i-1)>>1;
+      if(heap[j].f<=f) break;
+      heap[i]=heap[j];i=j;
+    }
+    heap[i]={id,g,f};
+  }
+  for(const id of sources) visit(id,0,null);
+  while(heap.length) {
+    const {id,g}=heap[0],last=heap.pop();
+    if(heap.length) {
+      let i=0;
+      while(2*i+1<heap.length) {
+        let j=2*i+1;
+        if(j+1<heap.length && heap[j+1].f<heap[j].f) j++;
+        if(heap[j].f>=last.f) break;
+        heap[i]=heap[j];i=j;
+      }
+      heap[i]=last;
+    }
+    if(g!==best.get(id)) continue;
+    if(ends.has(id)) {
+      const path=[];
+      for(let v=id;v!==null;v=parent.get(v)) path.push(v);
+      return path.reverse();
+    }
+    const p=points[id];
+    for(const n of p.neighbors) {
+      if(!allowed(n,id)) continue;
+      const q=points[n];
+      if(q && !q.count) visit(n,g+distance(p,q)+extra(q),id);
+    }
+  }
+  return null;
+}
+function asEdges(path) {return path.slice(1).map((b,i)=>[path[i],b]);}
+
+function adjacency(edges) {
+  const adj=new Map();
+  for(const [a,b] of edges) {
+    if(!adj.has(a)) adj.set(a,[]);
+    if(!adj.has(b)) adj.set(b,[]);
+    adj.get(a).push(b);adj.get(b).push(a);
+  }
+  return adj;
+}
+
+// Collapse each connected set of loop edges into a routing terminal.
+// A free connector can meet any vertex of either terminal.
+function reroute(points,edges,origin,ensure) {
+  const rings=faces(points,edges), rim=new Set(), terminals=new Map();
+  const skeleton=[];
+  for(const ring of rings) for(const [a,b] of asEdges([...ring,ring[0]])) {
+    rim.add(linkKey(a,b));
+    skeleton.push([a,b]);
+  }
+  const loopAdj=adjacency(skeleton);
+  for(const id of loopAdj.keys()) {
+    if(terminals.has(id)) continue;
+    const group=new Set([id]);
+    for(const v of group) {
+      terminals.set(v,group);
+      for(const n of loopAdj.get(v)) group.add(n);
+    }
+  }
+  const adj=adjacency(edges),seen=new Set();
+  const stop=id=>id===origin || terminals.has(id) || adj.get(id).length!==2;
+  let result=edges;
+  for(const [a,ns] of adj) {
+    if(!stop(a)) continue;
+    for(const n of ns) {
+      if(rim.has(linkKey(a,n)) || seen.has(linkKey(a,n))) continue;
+      const chain=[a,n];
+      let b=n;
+      while(!stop(b)) {
+        b=adj.get(b).find(v=>v!==chain.at(-2));
+        chain.push(b);
+      }
+      const part=asEdges(chain);
+      const cut=new Set(part.map(([u,v])=>linkKey(u,v)));
+      for(const k of cut) seen.add(k);
+      const fixed=result.filter(([u,v])=>!cut.has(linkKey(u,v)));
+      const occupied=new Set([origin,...fixed.flat()]);
+      const start=terminals.get(a)??new Set([a]);
+      const end=terminals.get(b)??new Set([b]);
+      const route=shortestPath(points,start,end,networkLength(points,part)-.001,id=>{
+        if(end.has(id)) return true;
+        if(occupied.has(id)||start.has(id)) return false;
+        ensure(id);
+        return true;
+      });
+      if(route) result=fixed.concat(asEdges(route));
+    }
+  }
+  return result;
+}
+
+// Revisit every face after moving the connections. Each accepted edit
+// strictly decreases length. Ends, the origin and branch junctions stay
+// connected, including those lying outside the current camera window.
+function tightenNetwork(points,edges,origin,claimed,ensure=()=>{}) {
+  let result=edges;
+  const originalLength=networkLength(points,edges);
+  for(let i=0;i<12;i++) {
+    const before=networkLength(points,result);
+    result=reroute(points,result,origin,ensure);
+    const rings=faces(points,result);
+    for(const ring of rings) {
+      for(const id of ring) for(const n of points[id].neighbors) ensure(n);
+      const edit=tighten(points,result,null,origin,claimed,ring,ensure);
+      if(edit.status==='changed') result=edit.edges;
+    }
+    if(networkLength(points,result)>=before-.001) break;
+  }
+  const saved=originalLength-networkLength(points,result);
+  if(saved<.001) return null;
+  const polys=faces(points,result).map(face=>face.map(id=>points[id]));
+  if(polys.length!==faces(points,edges).length) return null;
+  for(const c of claimed.values()) if(!polys.some(p=>enclosed(c,p))) return null;
+  return {edges:result,saved};
+}
+if(typeof module!=='undefined') Object.assign(module.exports,{tightenNetwork,networkLength,shortestPath});
