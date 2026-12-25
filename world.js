@@ -94,13 +94,12 @@ function partition(p,grid) {
   }
   p.poly=poly;
   p.neighbors=[];
-  if(p.empty) return;
   poly.forEach(([x,y],i)=>{
     const [a,b]=poly[(i+1)%poly.length];
     if(Math.hypot(a-x,b-y)<1e-6) return;
     const power=q=>((x+a)/2-q.x)**2+((y+b)/2-q.y)**2-q.weight;
     const q=nearby.find(q=>Math.abs(power(q)-power(p))<1e-6);
-    if(q && !q.empty) p.neighbors.push(q.id);
+    if(q) p.neighbors.push(q.id);
   });
 }
 
@@ -127,26 +126,25 @@ function createWorld(seed) {
   }
   const color = sampler(config.hues,random()), shape = sampler(config.sides,random());
 
-  const voids=field(seed+'void');
   const warpX=field(seed+'west'), warpY=field(seed+'north');
-  const channels=field(seed+'channels',true);
-  const bend=random()*Math.PI*2;
-  // One continuous winding strip connects the origin to distant regions.
-  // Its slope is bounded so all cells touched by the curve remain land.
-  const route=x=>5.5+3*(Math.sin((x-7.5)/8+bend)-Math.sin(bend));
   const cache=new Map();
-  // Local maxima among live sites seed patches. The four extra guard
-  // rows cover a three-site search and its one-site maximum test.
+  // Leave a transit band where two patches compete for the same site.
+  // Larger patches can grow on gentle slopes, away from nearby peaks.
   function paint(site,grid) {
-    if(site.empty || site.bridge || site.home) return;
-    let center=site, distance=Infinity;
-    for(let i=site.i-3;i<=site.i+3;i++) for(let j=site.j-3;j<=site.j+3;j++) {
+    if(site.home) return;
+    let center, distance=Infinity, second=Infinity;
+    for(let i=site.i-5;i<=site.i+5;i++) for(let j=site.j-5;j<=site.j+5;j++) {
       const q=grid.get(siteKey(i,j));
       if(!q.peak) continue;
       const d=Math.hypot(q.x-site.x,q.y-site.y);
-      if(d<distance) {distance=d; center=q;}
+      if(d<distance) {second=distance;distance=d;center=q;}
+      else second=Math.min(d,second);
     }
-    if(center===site) distance=0;
+    const reach=186+60*gradient(site.x/330,site.y/330);
+    if(distance>reach || (distance>0 && second-distance<182)) {
+      site.bridge=true;
+      return;
+    }
     const x=center.x/100,y=center.y/100;
     const z=.68*value(x/5,y/5)+.44*gradient(x/3,y/3);
     const [hue,h]=color(z);
@@ -160,7 +158,7 @@ function createWorld(seed) {
     const count=rich?32+Math.floor(9*density()):Math.max(1,Math.floor(base*fade));
     const weight=Math.min(880,125*(count-4));
     const height=hue/Math.max(285,...config.hues);
-    Object.assign(site,{center:center.id,hue,height,sides,chance,tier,count,weight,fade,rich});
+    Object.assign(site,{peakX:center.x,peakY:center.y,center:center.id,hue,height,sides,chance,tier,count,weight,fade,rich});
   }
   function chunk(col,row) {
     const key=siteKey(col,row);
@@ -174,9 +172,9 @@ function createWorld(seed) {
     const x0=col*COLS, y0=row*ROWS;
     // Four parity phases break placement dependencies. Each phase only
     // queries earlier phases within two sites. Six guard sites suffice
-    // for placement, plus five for clipping and four for patch assignment.
+    // for placement, plus five for clipping and eight for patch assignment.
     for(let pass=0;pass<4;pass++) {
-      const margin=9+2*(3-pass);
+      const margin=13+2*(3-pass);
       for(let j=y0-margin;j<y0+ROWS+margin;j++) for(let i=x0-margin;i<x0+COLS+margin;i++) {
         if(phase(i,j)!==pass) continue;
         const id=siteKey(i,j);
@@ -184,23 +182,15 @@ function createWorld(seed) {
         grid.set(id,{id,x,y,i,j});
       }
     }
-    for(let j=y0-9;j<y0+ROWS+9;j++) for(let i=x0-9;i<x0+COLS+9;i++) {
+    for(let j=y0-13;j<y0+ROWS+13;j++) for(let i=x0-13;i<x0+COLS+13;i++) {
       const id=siteKey(i,j),home=id===ORIGIN;
-      const site=grid.get(id);
-      const x=site.x/100,y=site.y/100;
-      const density=randomStream(seed+'@'+i+','+j);
-      const coast=voids(x/2.9+.7*warpX(x/2,y/2),y/2.9+.7*warpY(x/2,y/2));
-      const erosion=channels(x/1.65,y/1.65);
-      const barren=Math.abs(y-route(x))>1.6 && coast+.78*erosion+.55*(density()-.5)>.015;
-      const bridge=barren && density()<.32;
-      const empty=barren && !bridge;
-      const rank=barren||home?-1:density();
-      Object.assign(site,{home,empty,bridge,rank,count:0,weight:0,fade:0,hue:0,sides:0});
+      const rank=home?-1:randomStream(seed+'@'+id)();
+      Object.assign(grid.get(id),{home,bridge:false,rank,count:0,weight:0,fade:0,hue:0,sides:0});
     }
-    for(let j=y0-8;j<y0+ROWS+8;j++) for(let i=x0-8;i<x0+COLS+8;i++) {
+    for(let j=y0-10;j<y0+ROWS+10;j++) for(let i=x0-10;i<x0+COLS+10;i++) {
       const site=grid.get(siteKey(i,j));
-      site.peak=site.rank>=0;
-      for(let x=i-1;x<=i+1 && site.peak;x++) for(let y=j-1;y<=j+1;y++) {
+      site.peak=!site.home;
+      for(let x=i-3;x<=i+3 && site.peak;x++) for(let y=j-3;y<=j+3;y++) {
         if(grid.get(siteKey(x,y)).rank>site.rank) site.peak=false;
       }
     }
@@ -217,29 +207,28 @@ function createWorld(seed) {
   return {chunk};
 }
 
-function usableBridge(cells,c) {
-  if(!c.bridge) return false;
-  const exits=c.neighbors.filter(id=>cells[id] && !cells[id].bridge && !cells[id].empty);
-  return exits.some(a=>exits.some(b=>a!==b && !cells[a].neighbors.includes(b)));
+// A draft is a simple path through unoccupied transit centers. The
+// final step can also cross one diamond automatically, as before.
+function routesFrom(cells,start,links,trail=[]) {
+  const used=new Set(trail);
+  const linked=new Set();
+  for(const [a,b,via=[]] of links) {
+    for(const id of via) used.add(id);
+    if(a===start) linked.add(b);
+    if(b===start) linked.add(a);
+  }
+  const routes=new Map(), steps=new Set();
+  const tip=trail.at(-1)??start;
+  function add(id,path) {
+    if(cells[id] && !cells[id].bridge && id!==start && !linked.has(id) && !routes.has(id))
+      routes.set(id,path);
+  }
+  for(const id of cells[tip].neighbors) {
+    if(cells[id]?.bridge && !used.has(id)) steps.add(id);
+    else add(id,trail);
+  }
+  for(const id of steps) for(const n of cells[id].neighbors) add(n,[...trail,id]);
+  return {routes,steps};
 }
 
-// A bridge is a bend in one edge. It can never be an endpoint or
-// junction. Prefer a direct neighbor and reserve one bridge per route.
-function routesFrom(cells,start,links) {
-  const used=new Set(links.map(edge=>edge[2]));
-  const routes=new Map();
-  const linked=new Set(links.flatMap(([a,b])=>a===start?[b]:b===start?[a]:[]));
-  function add(id,via) {
-    const c=cells[id];
-    if(c && !c.empty && !c.bridge && id!==start && !linked.has(id) && !routes.has(id))
-      routes.set(id,via);
-  }
-  for(const id of cells[start].neighbors) add(id,null);
-  for(const id of cells[start].neighbors) {
-    const c=cells[id];
-    if(c?.bridge && !used.has(id) && usableBridge(cells,c)) for(const n of c.neighbors) add(n,id);
-  }
-  return routes;
-}
-
-if(typeof module!=='undefined') module.exports={usableBridge,routesFrom,createWorld,rules,ORIGIN,COLS,ROWS};
+if(typeof module!=='undefined') module.exports={routesFrom,createWorld,rules,ORIGIN,COLS,ROWS};

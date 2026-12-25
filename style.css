@@ -90,3 +90,10 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 
 .elevation {display:flex;gap:10px;align-items:center;font:12px var(--mono)}
 .elevation i {flex:1;height:6px;background:linear-gradient(90deg,#ec3434,#fa9228,#ede642,#26cc68,#35cdde,#474cff,#b04afa)}
+#cancel[hidden] {display:none}
+.bridge .zone {fill:#030507;stroke:none}
+.pass {stroke:#21262a;stroke-width:1}
+.passable .pass {fill:black}
+.tip .pass {stroke:white;fill:white}
+#terrain [data-id]:focus:not(:focus-visible) {outline:none}
+.bridge:focus-visible .pass {stroke-width:3}

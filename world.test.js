@@ -13,7 +13,7 @@ const reverse=createWorld('Terra');
 for(const [x,y] of [[-200,328],[207,-212],[0,1],[1,0],[-1,-1],[0,0]]) {
   assert.deepEqual(reverse.chunk(x,y),first.chunk(x,y));
 }
-let live=0, dense=0, centers=0, polygons=0, passages=0;
+let live=0, dense=0, centers=0, polygons=0, passages=0, touching=0,colorEdges=0;
 let localHue=0,localShape=0,farHue=0,farShape=0,voids=0;
 const delta=(a,b)=>Math.min(Math.abs(a-b),360-Math.abs(a-b));
 for(let n=0;n<40;n++){
@@ -23,20 +23,15 @@ for(let n=0;n<40;n++){
   const list=Object.values(cells);
   assert.equal(list.length,COLS*ROWS*3);
   const seen=new Set([ORIGIN]),edges=[];
-  for(const id of seen) for(const other of cells[id].neighbors) if(cells[other]&&!cells[other].bridge) seen.add(other);
+  for(const id of seen) for(const other of cells[id].neighbors) if(cells[other]) seen.add(other);
+  assert.equal(seen.size,list.length);
   assert([...seen].some(id=>cells[id].i<0));
   assert([...seen].some(id=>cells[id].i>=COLS));
   for(const [i,c] of list.entries()){
     assert(c.poly.length>=3);
-    if(c.empty) {
+    if(c.bridge) {
       voids++;
       assert.equal(c.count,0);
-      assert.equal(c.neighbors.length,0);
-      continue;
-    }
-    if(c.bridge) {
-      assert.equal(c.count,0);
-      assert(!seen.has(c.id));
     } else if(!c.home) {
       live++;
       polygons+=c.count;
@@ -53,13 +48,15 @@ for(let n=0;n<40;n++){
         assert.equal(c.sides,peak.sides);
         assert(c.fade<peak.fade && c.count<peak.count);
       }
-      for(const [end,via] of routesFrom(cells,c.id,[])) {
-        assert(!cells[end].bridge && !cells[end].empty);
-        if(!via) continue;
+      const {steps,routes}=routesFrom(cells,c.id,[]);
+      for(const step of steps) assert(cells[step].bridge);
+      for(const [end,via] of routes) {
+        assert(!cells[end].bridge);
+        if(!via.length) continue;
         passages++;
-        assert(cells[via].bridge && c.neighbors.includes(via) && cells[via].neighbors.includes(end));
+        assert(steps.has(via[0]) && cells[via[0]].neighbors.includes(end));
         const after=routesFrom(cells,end,[[c.id,end,via]]);
-        assert(!after.has(c.id) && ![...after.values()].includes(via));
+        assert(!after.routes.has(c.id) && !after.steps.has(via[0]));
       }
     }
     for(const id of c.neighbors){
@@ -69,6 +66,10 @@ for(let n=0;n<40;n++){
       if(id<c.id) continue;
       assert(Math.hypot(c.x-b.x,c.y-b.y)>=51.999);
       const far=list[(i+220)%list.length];
+      if(c.count && b.count) {
+        colorEdges++;
+        if(c.center!==b.center) touching++;
+      }
       if(c.count && b.count && far.count) {
       localHue+=delta(c.hue,b.hue);
       farHue+=delta(c.hue,far.hue);
@@ -83,5 +84,18 @@ for(let n=0;n<40;n++){
 }
 assert(localHue<farHue && localShape<farShape);
 assert(passages>0 && polygons/live<5 && dense/centers<.01);
-console.log({live,centers,dense,passages,average:polygons/live});
-console.log('40 worlds passed. Empty fraction',voids/(40*3*ROWS*COLS));
+assert(touching/colorEdges<.03);
+assert(voids/(40*3*ROWS*COLS)>.7);
+console.log({live,centers,dense,passages,touching,colorEdges,average:polygons/live});
+// Long transits can extend across any number of diamonds.
+const chain={};
+for(let i=0;i<=50;i++) chain[i]={neighbors:[i-1,i+1],bridge:i>0&&i<50};
+const trail=[];
+for(let i=1;i<50;i++){
+  const {steps}=routesFrom(chain,0,[],trail);
+  assert(steps.has(i) && !steps.has(i-1));
+  trail.push(i);
+}
+assert.deepEqual(routesFrom(chain,0,[],trail).routes.get(50),trail);
+assert.equal(routesFrom(chain,50,[[0,50,trail]]).steps.size,0);
+console.log('40 worlds passed. Transit fraction',voids/(40*3*ROWS*COLS));

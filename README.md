@@ -2,7 +2,7 @@
 
 [Play Planar](https://or13.github.io/planar/)
 
-Start at the black cell. Choose a white ring to connect a neighbor.
+Start at the black cell. Choose a bright diamond to start a path or a white ring to claim a cell.
 Select a solid white point to branch or connect two already claimed
 neighbors to close a loop. Expand as far as you like. Drag to pan, scroll to zoom,
 or use the on-screen controls. Undo removes the last edge.
@@ -10,24 +10,28 @@ or use the on-screen controls. Undo removes the last edge.
 ## Terrain and visibility
 
 Seeded displacement bends the site layout, while a minimum separation
-keeps neighboring centers distinct. Warped noise creates irregular voids.
-A winding stretch of land through the origin keeps an open route for expansion.
+keeps neighboring centers distinct. Widely spaced local peaks seed
+color patches. A site becomes dark transit space when it is too far
+from the nearest peak or lies between competing peaks.
 
 The default elevation palette runs from red at the bottom to violet
 at the top. A patch uses one hue and one polygon shape. Its center has
 5–10 polygons, with a 0.2% chance of a dense center with 32–40. As
 distance from the center increases, the polygons fade toward black and
-their count falls to as few as one. All polygons in a cell have equal size.
+their count falls to as few as one. Polygons form rings on peaks and
+follow curved contours along the slopes. When a contour will not fit,
+the shapes pack into the cell. All polygons in a cell have equal size.
 
 The power diagram uses squared distance minus the site weight
 `min(880, 125 × (count − 4))`. Higher counts push boundaries outward.
-The origin, empty space and dead intermediaries have zero weight.
+The origin and transit sites have zero weight.
 
-A hollow diamond marks a dead intermediary. Choose a white ring beyond
-a bright diamond to route one edge through it. The passage stays
-unclaimed and cannot branch. Direct connections take priority. Undo
-removes both segments together and frees the passage. Unmarked empty
-space is impassable.
+Every site participates in the graph. Follow bright diamonds to trace
+a path of any length, then choose a white ring to finish. You can also
+choose a ring one diamond away to cross that diamond automatically.
+Transit sites stay unclaimed, and each can carry one connection.
+Undo backs up one unfinished step or removes one completed connection.
+Cancel or Escape discards the entire unfinished path.
 
 The map has no fixed boundary. Generation starts at the origin in chunk
 (0, 0). Each chunk contains 15 × 11 sites. Coordinates and seed determine
@@ -77,7 +81,7 @@ GitHub Pages publishes the repository root on pushes to main.
 
 ## Sound
 
-Use the speaker button or Menu to enable sound. The menu plays steady
+Sound defaults to on. Use the speaker button or Menu to mute it. The menu plays steady
 brown noise. Return to the map to hear resonant noise tuned to Camelot
 1A, the initial and only option in the key selector.
 
@@ -87,5 +91,5 @@ The latest 12 edges form a repeating phrase. The full graph shapes the
 sustained tones and tempo. Branches introduce syncopation and cycles add
 lower echoes. Undo and restart recompute the score.
 
-audio.js generates all sound locally with the Web Audio API. Audio starts
-off on each page load and suspends when muted or in a hidden tab.
+audio.js generates all sound locally with the Web Audio API. If the browser blocks autoplay,
+the first interaction starts playback. Audio suspends when muted or in a hidden tab.

@@ -3,7 +3,7 @@ const map = $('#map'), input = $('#seed');
 let cells, owned, links, selected, seed, scale, cx, cy, drag;
 const home=ORIGIN;
 const menu=$('dialog');
-let context, sound, enabled=false, suspendTimer;
+let context, sound, enabled=true, suspendTimer;
 function updateScore() {
   if(sound) sound.update(scoreGraph(cells,links));
 }
@@ -24,7 +24,7 @@ function showSound() {
   for(const el of [$('#sound'),$('#listen')]) el.setAttribute('aria-pressed',String(enabled));
   $('#listen').textContent=enabled?'Sound on':'Sound off';
 }
-function toggleSound() {
+function startSound() {
   try {
     if(!sound) {
       context=new AudioContext();
@@ -32,16 +32,28 @@ function toggleSound() {
       sound.tune($('#key').value);
       updateScore();
     }
-    enabled=!enabled;
+
     showSound();
     mix();
   } catch { audioError(); }
 }
+function toggleSound() {
+  enabled=!enabled;
+  startSound();
+}
+// Some browsers keep a new context suspended until user activation.
+function unlockAudio(event) {
+  if(!enabled || !context || context.state==='running') return;
+  if(event.target.closest?.('#sound,#listen')) return;
+  context.resume().catch(audioError);
+}
+for(const type of ['pointerdown','pointerup','keydown','click'])
+  document.addEventListener(type,unlockAudio,true);
 $('#listen').onclick=$('#sound').onclick=toggleSound;
 $('#key').onchange=e=>sound?.tune(e.target.value);
 $('#volume').oninput=mix;
 document.addEventListener('visibilitychange',mix);
-let initialScale, world, visible=[], frameKey, radius, routes;
+let initialScale, world, visible=[], frameKey, radius, routes, steps, trail=[];
 const minScale=()=>initialScale/4;
 
 // Adapt lattice spacing to fit the exact requested count inside a cell.
@@ -67,6 +79,23 @@ function glyphs(c) {
   const cos=Math.cos(rotation), sin=Math.sin(rotation);
   const extent=Math.max(...c.poly.map(([x,y])=>Math.hypot(x-c.x,y-c.y)));
   let step=Math.sqrt(area/c.count), slots=[], r;
+  // On a peak use a closed contour. On its shoulders curve the row
+  // toward the peak, keeping the center clear for the graph.
+  if(!c.rich) {
+    const summit=c.id===c.center;
+    const direction=summit?rotation:Math.atan2(c.y-c.peakY,c.x-c.peakX);
+    const d=Math.hypot(c.x-c.peakX,c.y-c.peakY);
+    for(r=5.5+4*c.fade;r>=4;r*=.9) {
+      const ring=summit?Math.max(r+7,1.18*r/Math.sin(Math.PI/c.count)):d-r-7;
+      const delta=summit?2*Math.PI/c.count:2*Math.asin(Math.min(1,1.2*r/ring));
+      slots=Array.from({length:c.count},(_,i)=>{
+        const a=direction+(i-(c.count-1)/2)*delta;
+        return {x:c.peakX+ring*Math.cos(a),y:c.peakY+ring*Math.sin(a),order:i};
+      });
+      if(slots.every(({x,y})=>bounds.every(([a,b,u,v])=>u*(y-b)-v*(x-a)>r+1))) break;
+      slots=[];
+    }
+  }
   while(slots.length<c.count) {
     step*=.94;
     slots=[];
@@ -95,7 +124,6 @@ function glyphs(c) {
 }
 
 function cluster(c) {
-  if(c.empty) return '';
   const poly=c.poly.map(p=>p.join(',')).join(' ');
   const marker=c.bridge?`<path class="pass" d="M${c.x} ${c.y-6}l6 6 -6 6 -6 -6Z"/>`:'';
   return `<g data-id="${c.id}" role="button" class="${c.bridge?'bridge':''}" style="--h:${c.hue};--fade:${c.fade};--height:${c.height||0}" aria-label="Cell ${c.id}, ${describe(c)}">
@@ -104,7 +132,7 @@ function cluster(c) {
 }
 
 function describe(c) {
-  if(c.bridge) return 'Dead intermediary · passage only';
+  if(c.bridge) return 'Transit diamond · passage only';
   return c.home?'Origin':`Elevation ${Math.round(c.height*100)} · ${c.count} × ${c.sides} sides · ${c.tier} · ${(100*c.chance).toPrecision(2)}%`;
 }
 // Keep the graph separate from the terrain cache. Only chunks that
@@ -132,8 +160,9 @@ function stream(force=false) {
     el.setAttribute('height',bottom-top);
   }
   const retained=Object.create(null);
-  for(const id of owned) retained[id]=cells[id];
-  for(const [,,via] of links) if(via) retained[via]=cells[via];
+  const graph=new Set([...owned,...trail]);
+  for(const [,,via] of links) for(const id of via) graph.add(id);
+  for(const id of graph) retained[id]=cells[id];
   const chunks=new Set();
   function include(x,y) {
     const key=siteKey(x,y);
@@ -143,7 +172,7 @@ function stream(force=false) {
   }
   include(col,row);
   const pad=radius+240;
-  for(const id of owned) {
+  for(const id of graph) {
     const p=cells[id];
     const x0=Math.max(left-160,p.x-pad), x1=Math.min(right+160,p.x+pad);
     const y0=Math.max(top-160,p.y-pad), y1=Math.min(bottom+160,p.y+pad);
@@ -154,7 +183,6 @@ function stream(force=false) {
   cells=retained;
   visibility();
   visible=Object.values(cells).filter(c=>{
-    if(c.empty || (c.bridge && !usableBridge(cells,c))) return false;
     const x=Math.floor((c.x-left)/20), y=Math.floor((c.y-top)/20);
     return x>=0 && x<fog.width && y>=0 && y<fog.height && alpha[(x+y*fog.width)*4+3]>0;
   });
@@ -173,16 +201,22 @@ function stream(force=false) {
 }
 const elements=new Map();
 let alpha;
-function segmentsOf([a,b,via]) {
-  return via?[[a,via],[via,b]]:[[a,b]];
-}
-function edgePath([a,b,via]) {
+function pathOf([a,b,via=[]]) { return [a,...via,b]; }
+function edgePath(edge) {
   const point=id=>cells[id].x+','+cells[id].y;
-  return `<polyline fill="none" stroke-linejoin="round" points="${(via?[a,via,b]:[a,b]).map(point).join(' ')}"/>`;
+  return `<polyline fill="none" stroke-linejoin="round" points="${pathOf(edge).map(point).join(' ')}"/>`;
+}
+function pending() {
+  return [selected,trail.at(-1),trail.slice(0,-1)];
 }
 function visibility() {
   const distances=new Float32Array(fog.width*fog.height).fill(radius**2);
-  const segments=links.length?links.flatMap(segmentsOf):[[home,home]];
+  const segments=[];
+  for(const edge of (trail.length?[...links,pending()]:links)) {
+    const ids=pathOf(edge);
+    for(let i=1;i<ids.length;i++) segments.push([ids[i-1],ids[i]]);
+  }
+  if(!segments.length) segments.push([home,home]);
   for(const [a,b] of segments) {
     const p=cells[a], q=cells[b];
     const dx=q.x-p.x, dy=q.y-p.y, length2=dx*dx+dy*dy||1;
@@ -216,6 +250,7 @@ function load(name) {
   url.searchParams.set('seed',seed);
   history.replaceState(null,'',url);
   links=[];
+  trail=[];
   elements.clear();
   $('#terrain').replaceChildren();
   cells=Object.fromEntries(world.chunk(0,0).map(c=>[c.id,c]));
@@ -223,8 +258,8 @@ function load(name) {
   frameKey=null;
   updateScore();
   selected=home;
-  radius=540;
-  scale=initialScale=Math.min(1.4,Math.max(.86,map.clientWidth/1000));
+  radius=820;
+  scale=initialScale=Math.min(1.15,Math.max(.55,map.clientWidth/1440));
   center();
 }
 function available(id) {
@@ -235,42 +270,54 @@ function render() {
   stream(true);
 }
 function draw() {
-  routes=routesFrom(cells,selected,links);
-  const local=links.filter(edge=>edge.some(id=>elements.has(id)));
-  const passages=new Set(routes.values());
+  ({routes,steps}=routesFrom(cells,selected,links,trail));
+  const local=links.filter(edge=>pathOf(edge).some(id=>elements.has(id)));
+  if(trail.length) local.push(pending());
   $('#network').innerHTML=local.map(edgePath).join('')+'<g id="preview"></g>';
   $('#nodes').innerHTML=visible.map(c=>{
     const current=c.id===selected, target=available(c.id), mine=owned.has(c.id);
     const el=elements.get(c.id);
-    el.classList.toggle('passable',passages.has(c.id));
+    const actionable=mine||target||steps.has(c.id);
+    el.classList.toggle('passable',steps.has(c.id));
+    el.classList.toggle('tip',c.id===trail.at(-1));
     el.classList.toggle('claimed',mine);
-    el.classList.toggle('target',mine||target);
-    el.setAttribute('tabindex',mine||target?'0':'-1');
-    el.setAttribute('aria-disabled',String(!mine&&!target));
+    el.classList.toggle('target',actionable);
+    el.setAttribute('tabindex',actionable?'0':'-1');
+    el.setAttribute('aria-disabled',String(!actionable));
     el.setAttribute('aria-pressed',String(mine));
     if(!mine&&!target) return '';
     const radius=current?8:target?10:4;
     const fill=target?'url(#candidate)':'white';
     return `<circle cx="${c.x}" cy="${c.y}" r="${radius}" fill="${fill}" stroke="white" stroke-width="${target?1.6:1}"/>`;
   }).join('');
-  $('#undo').disabled=!links.length;
+  $('#undo').disabled=!links.length&&!trail.length;
+  $('#cancel').hidden=!trail.length;
   $('#score').textContent=`${owned.size} cell${owned.size===1?'':'s'} · ${links.length} edge${links.length===1?'':'s'}`;
-  $('#hint').textContent=routes.size?
-    ([...routes.values()].some(Boolean)?'Choose a ring beyond a diamond to cross.':'Choose a white ring.'):
-    'Select a white point to branch.';
-  $('#info').textContent=describe(cells[selected]);
+  $('#hint').textContent=trail.length?
+    (steps.size||routes.size?'Continue through diamonds or finish on a ring.':'Undo to leave this dead end.'):
+    (routes.size?'Choose a white ring or bright diamond.':steps.size?'Select a bright diamond to start a path.':'Select a white point to branch.');
+  $('#info').textContent=trail.length?`${trail.length} transit step${trail.length===1?'':'s'}`:describe(cells[selected]);
+}
+function cancelTrail() {
+  trail=[];
+  render();
+  center();
 }
 function choose(id) {
-  if(cells[id]?.bridge) {
-    $('#hint').textContent='Choose a ring beyond the diamond.';
+  if(steps.has(id)) {
+    trail.push(id);
+  } else if(available(id)) {
+    links.push([selected,id,routes.get(id)]);
+    trail=[];
+    selected=id;
+    updateScore();
+  } else if(owned.has(id)) {
+    trail=[];
+    selected=id;
+  } else {
+    $('#hint').textContent='Choose a white ring or a bright diamond.';
     return;
   }
-  if(available(id)) {links.push([selected,id,routes.get(id)]);updateScore();}
-  else if(!owned.has(id)) {
-    $('#hint').textContent='Choose a white ring to connect.';
-    return;
-  }
-  selected=id;
   render();
   const {x,y}=cells[id];
   if(Math.abs(x-cx)*scale>map.clientWidth/2-90 || Math.abs(y-cy)*scale>map.clientHeight/2-90) center();
@@ -284,11 +331,11 @@ function view() {
   $('#level').textContent=Math.round(100*scale/initialScale)+'%';
   map.setAttribute('viewBox',`${cx-w/2} ${cy-h/2} ${w} ${h}`);
 }
-function center() {cx=cells[selected].x;cy=cells[selected].y;view();}
+function center() {const p=cells[trail.at(-1)??selected];cx=p.x;cy=p.y;view();}
 function zoom(factor,x=0,y=0) {
   const old=scale;
   scale=Math.max(minScale(),Math.min(3,scale*factor));
-  radius=Math.max(radius,540+125*Math.floor(Math.log2(initialScale/scale)*2+.00001));
+  radius=Math.max(radius,820+235*Math.floor(Math.log2(initialScale/scale)*2+.00001));
   cx+=x*(1/old-1/scale); cy+=y*(1/old-1/scale);
   view();
 }
@@ -298,7 +345,9 @@ map.onwheel=e=>{
   zoom(Math.exp(-e.deltaY*.002),e.clientX-box.left-box.width/2,e.clientY-box.top-box.height/2);
 };
 function preview(id) {
-  $('#preview').innerHTML=available(id)?edgePath([selected,id,routes.get(id)]):'';
+  const via=routes.get(id);
+  $('#preview').innerHTML=via||steps.has(id)?
+    edgePath([trail.at(-1)??selected,id,via?.slice(trail.length)??[]]):'';
 }
 map.onpointerover=e=>{if(!drag) preview(e.target.closest('[data-id]')?.dataset.id);};
 map.onpointerdown=e=>{
@@ -311,7 +360,7 @@ map.onpointermove=e=>{
   if(!e.isPrimary) return;
   if(!drag) {
     const id=e.target.closest('[data-id]')?.dataset.id;
-    $('#info').textContent=describe(cells[id??selected]);
+    $('#info').textContent=describe(cells[id??trail.at(-1)??selected]);
     return;
   }
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
@@ -343,7 +392,16 @@ map.onkeydown=e=>{
 $('#zoomIn').onclick=()=>zoom(1.3);
 $('#center').onclick=center;
 $('#zoomOut').onclick=()=>zoom(1/1.3);
-$('#undo').onclick=()=>{selected=links.pop()[0];updateScore();render();center();};
+$('#undo').onclick=()=>{
+  if(trail.length) trail.pop();
+  else {selected=links.pop()[0];updateScore();}
+  render();
+  center();
+};
+$('#cancel').onclick=cancelTrail;
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape' && trail.length && !menu.open) cancelTrail();
+});
 $('#reset').onclick=()=>load(seed);
 $('#shuffle').onclick=()=>load(crypto.getRandomValues(new Uint32Array(1))[0].toString(36));
 $('#help').onclick=()=>{menu.showModal();mix();};
@@ -355,3 +413,4 @@ window.onresize=view;
 
 load(new URL(location.href).searchParams.get('seed')||'Terra');
 if(!cells) load('Terra');
+startSound();
