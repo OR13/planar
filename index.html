@@ -34,6 +34,10 @@
 <aside aria-label="Captured resources">
 <div class="sideTitle"><h2>Resources</h2><button id="hide" aria-label="Hide resources">×</button></div>
 <div class="bar"></div>
+<section class="item white">
+<div><strong>White particles</strong><small id="whiteRate">+0/s</small></div>
+<div class="bank"><span id="white">0</span><button id="convert" disabled>10 particles → 1 path</button></div>
+</section>
 <div id="resources"></div>
 <p id="empty">Surround colored cells to make more white path. Rarer colors and shapes give you more path per unit.</p>
 </aside></div>
@@ -56,6 +60,7 @@
 <p>Connect back to the graph to surround colored cells. Right-click a point to remove it and its incident edges. Right-click the origin or its dangling trail to move the start to the remaining graph. Loop points are protected. Right-click inside a loop or on open ground to tighten the entire network. This shortens connections between loops while keeping resources enclosed. Undo restores the previous layout.</p>
 <p>You start with 40 white path. Longer routes cost more. Shortening a route returns the difference. If you run out before capturing a color, restart or try a new seed.</p>
 <p>Each loop makes one resource. Multiple colors or shapes make a slower composite. Two types produce at ⅛ of their combined rate, three at 1/27. Every 400 common units become one white path. Uncommon, rare, epic and mythic resources give 2, 3, 4 and 5 times as much.</p>
+<p>Each productive loop also earns one white particle per second. In Resources, convert all complete groups of ten into extra path. Leftover particles stay in reserve.</p>
 <p>Enclosed colors brighten and send white particles into the nearest part of their loop. Particles burst at open ends.</p>
 <div class="elevation"><span>Low</span><i></i><span>High</span></div>
 <p>Red marks the lowlands and violet the peaks. Polygons get fewer and darker toward each patch’s edge.</p>

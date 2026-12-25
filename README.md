@@ -79,6 +79,14 @@ The fog fades with distance from the nearest point on the controlled graph.
 Extending a branch reveals terrain and undoing it restores the fog.
 Enclosed colors stay illuminated and brighten slightly until the loop opens.
 
+## White particles
+
+Each productive loop earns one white particle per second in addition to its
+normal output. This includes each loop sharing a recipe. In Resources, use
+Convert to exchange every complete group of ten for one extra path each.
+Unspent particles stay in reserve until restart. Earnings use elapsed time
+and are independent of the frame rate, zoom level and motion preferences.
+
 ## Particle flow
 
 White particles travel from each captured cell to the nearest segment of
@@ -89,7 +97,10 @@ and burst at open ends. A separate circulation follows each closed
 cycle and feeds white particles into every connected branch, including
 paths back to the origin and between loops. Circulation speed depends on pressure and total resistance. A dense layer of fine particles drifts
 around the centerline, so every connection stays visible. Reduced motion
-freezes the particle field.
+freezes the particle field. Loop motes vary in pace and drift, using
+neighboring edges to round turns. The renderer skips offscreen sprites,
+reduces density and pixel resolution at distant zoom levels, and stops
+requesting animation frames on empty graphs or with reduced motion.
 
 ## Share a world
 

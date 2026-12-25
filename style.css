@@ -130,3 +130,11 @@ kbd {font:11px var(--mono)}
  h1 svg {width:22px}
  #path {left:8px;font-size:11px}
 }
+
+.item.white {padding-top:0}
+.bank {margin-top:10px;gap:6px;flex-wrap:wrap}
+#white {font-size:15px;overflow-wrap:anywhere}
+#white::before {content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:white;margin-right:7px;box-shadow:0 0 7px #fff9}
+#convert {font:11px var(--mono);padding:0 7px;height:30px}
+#convert:disabled {background:none;color:#acb6bd;opacity:1;padding:0}
+#convert:hover:not(:disabled) {outline:1px solid white}

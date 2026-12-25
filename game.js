@@ -56,7 +56,26 @@ document.addEventListener('visibilitychange',mix);
 let initialScale, world, visible=[], frameKey, radius, steps;
 const particles=particleFlow($('#particles'));
 const captured=new Map(), historyOfMoves=[], edits=[];
-const startingPath=40;
+const startingPath=40, particlesPerPath=10;
+let white=0, whiteRate=0;
+function showWhite() {
+  const units=Math.floor(white/particlesPerPath);
+  const label=Math.floor(white).toLocaleString();
+  if($('#white').textContent!==label) $('#white').textContent=label;
+  const button=$('#convert');
+  button.disabled=!units;
+  const text=units?'Convert '+units*particlesPerPath+' → '+units+' path':'10 particles → 1 path';
+  if(button.textContent!==text) button.textContent=text;
+}
+$('#convert').onclick=()=>{
+  credit();
+  const units=Math.floor(white/particlesPerPath);
+  white-=units*particlesPerPath;
+  capacity+=units;
+  showWhite();
+  showPath();
+  notify('Added '+units+' white path.');
+};
 let capacity, built, pathRate, lastCredit, draftCost=0;
 const pathLength=edges=>networkLength(cells,edges)/100;
 function showPath() {
@@ -65,11 +84,16 @@ function showPath() {
   meter.classList.toggle('short',draftCost>remaining+1e-8);
   const cost=draftCost?' − '+draftCost.toFixed(2):'';
   const income=pathRate?'  +'+(+pathRate.toPrecision(3))+'/s':'';
-  meter.textContent='White path  '+remaining.toFixed(2)+(cost||income);
+  const label='White path  '+remaining.toFixed(2)+(cost||income);
+  if(meter.textContent!==label) meter.textContent=label;
 }
 function credit() {
   const now=performance.now();
-  capacity+=pathRate*(now-lastCredit)/1000;
+  // Production is simulation time, independent of visible sprites or FPS.
+  const elapsed=(now-lastCredit)/1000;
+  capacity+=pathRate*elapsed;
+  white+=whiteRate*elapsed;
+  showWhite();
   lastCredit=now;
   showPath();
 }
@@ -85,6 +109,8 @@ function inventory(bins) {
   credit();
   const products=loopProducts(cells,links,captured,bins);
   built=pathLength(links);
+  whiteRate=products.reduce((sum,g)=>sum+g.loops,0);
+  $('#whiteRate').textContent='+'+whiteRate+'/s';
   pathRate=products.reduce((sum,g)=>sum+g.pathRate,0);
   showPath();
   $('#empty').hidden=!!products.length;
@@ -311,6 +337,7 @@ function load(name) {
   captured.clear();
   historyOfMoves.length=0;
   edits.length=0;
+  white=whiteRate=0;
   capacity=startingPath;
   built=pathRate=draftCost=0;
   lastCredit=performance.now();
@@ -387,6 +414,7 @@ function choose(id) {
   if(Math.abs(x-cx)*scale>map.clientWidth/2-80 || Math.abs(y-cy)*scale>map.clientHeight/2-80) center();
 }
 function view() {
+  particles.invalidate();
   const w=map.clientWidth/scale,h=map.clientHeight/scale;
   stream();
   $('#zoomIn').disabled=scale>=3;
