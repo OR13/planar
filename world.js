@@ -284,7 +284,7 @@ function createWorld(seed) {
     }
     for(const site of cells) partition(site,grid);
     cache.set(key,cells);
-    if(cache.size>32) cache.delete(cache.keys().next().value);
+    if(cache.size>112) cache.delete(cache.keys().next().value);
     return cells;
   }
   // The rotated range bin bounds the entire patch, including islands
@@ -301,6 +301,7 @@ function createWorld(seed) {
     for(let i=Math.floor((x-dx)/1500);i<=Math.floor((x+dx)/1500);i++)
       for(let j=Math.floor((y-dy)/1100);j<=Math.floor((y+dy)/1100);j++)
         for(const c of chunk(i,j)) if(c.center===key) members.push(c);
+    if(!members.length) return null;
     const mx=members.reduce((s,c)=>s+c.x,0)/members.length;
     const my=members.reduce((s,c)=>s+c.y,0)/members.length;
     const d=c=>(c.x-mx)**2+(c.y-my)**2;
@@ -309,7 +310,23 @@ function createWorld(seed) {
     patches.set(key,{members,hub});
     return patches.get(key);
   }
-  return {chunk,contours,patch};
+  // Far zoom uses a sampled representation of the same rotated ranges.
+  function overview(x,y,w,h) {
+    const u=cos*(x-750)+sin*(y-550),v=cos*(y-550)-sin*(x-750);
+    const col=Math.round(u/1900),row=Math.round((v/100+offset)/12);
+    const r=Math.ceil(Math.hypot(w,h)/2300)+2;
+    const stride=2**Math.max(0,Math.ceil(Math.log2(r/19)));
+    const out=[];
+    for(let i=-r;i<=r;i+=stride) for(let j=-r;j<=r;j+=stride) {
+      const a=Math.floor((col+i)/stride)*stride,b=Math.floor((row+j)/stride)*stride;
+      const range=rangeAt(a,b),m=range.mid,n=b*separation-offset;
+      const px=750+100*(cos*m-sin*n),py=550+100*(sin*m+cos*n);
+      if(Math.abs(px-x)<=w/2+950&&Math.abs(py-y)<=h/2+950)
+        out.push({key:siteKey(a,b),x:px,y:py,hue:range.color[0],sides:range.shape[0],stride});
+    }
+    return out;
+  }
+  return {chunk,contours,patch,overview};
 }
 
 if(typeof module!=='undefined') module.exports={createWorld,rules,ORIGIN,COLS,ROWS};

@@ -1,8 +1,9 @@
 const $ = selector => document.querySelector(selector);
 const map = $('#map'), input = $('#seed');
 let cells,links,seed,scale,cx,cy,drag,home,initialScale,game,world;
+let following=true;
 let paused=false,speed=1,elapsed=0,lastTick=0,signature='';
-const names=['Frost','Ember'];
+const names=['White','Black'];
 const menu=$('dialog');
 let context, sound, enabled=true, suspendTimer;
 function updateScore() {
@@ -146,21 +147,24 @@ function load(name) {
   game=createBattle(world,seed);
   cells=game.points; home=game.teams[0].base.id;
   drag=null;inspected=null;signature='';elapsed=0;paused=false;
+  $('#roots').replaceChildren();$('#lanes').title='';
   $('#hubs').replaceChildren();$('#fronts').replaceChildren();
   $('#inspect').textContent='';
-  $('#terrain').innerHTML=game.sites.map((s,i)=>`<g data-patch="${i}">${s.members.map(cluster).join('')}</g>`).join('');
+  $('#terrain').replaceChildren();$('#wild').replaceChildren();
+  terrainKey='';
   // Begin with a visible foothold on both sides.
-  for(let i=0;i<5;i++) game.step();
+  game.step();
   center();render();pauseClock();
 }
 function center() {
-  const points=Object.values(cells);
+  following=true;
+  const points=game.sites.filter(s=>s.owner).flatMap(s=>s.members);
   const xs=points.map(c=>c.x),ys=points.map(c=>c.y);
   const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
   cx=x+w/2;cy=y+h/2;
-  const portrait=map.clientHeight>map.clientWidth;
+  const portrait=(map.clientHeight>map.clientWidth)!==(h>w);
   $('#arena').setAttribute('transform',portrait?`rotate(90 ${cx} ${cy})`:'');
-  scale=initialScale=Math.min(map.clientWidth/((portrait?h:w)+480),map.clientHeight/((portrait?w:h)+480));
+  scale=initialScale=Math.min(map.clientWidth/((portrait?h:w)+1350),map.clientHeight/((portrait?w:h)+1350));
   view();
 }
 function view() {
@@ -168,28 +172,145 @@ function view() {
   map.setAttribute('viewBox',`${cx-w/2} ${cy-h/2} ${w} ${h}`);
   $('#level').textContent=Number((100*scale/initialScale).toPrecision(3))+'%';
   map.style.setProperty('--unit',Math.max(.65,Math.min(14,1/scale)));
+  stream();
 }
 function zoom(factor,x=0,y=0) {
   if(drag||!(factor>0)) return;
   const old=scale,next=old*factor;
   if(!Number.isFinite(next)||!Number.isFinite(map.clientWidth/next)||cx+1/next===cx) return;
-  scale=next;
+  following=false;scale=next;
   cx+=x*(1/old-1/scale);cy+=y*(1/old-1/scale);view();
 }
-function line(a,b,cls) {
-  return `<line class="${cls}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+let terrainKey='';
+const round=n=>Math.round(n*10)/10;
+function polygon(x,y,r,n,angle=0) {
+  let d='';
+  for(let i=0;i<n;i++) {
+    const a=angle+i*2*Math.PI/n;
+    d+=(i?'L':'M')+round(x+r*Math.cos(a))+','+round(y+r*Math.sin(a));
+  }
+  return d+'Z';
 }
-function tint(t) {return t?t.i?'ember':'ice':'neutral';}
+// The spectator loads independent view chunks, never AI discoveries.
+function stream() {
+  const inv=$('#arena').getScreenCTM().inverse(),box=map.getBoundingClientRect();
+  const a=new DOMPoint(box.left,box.top).matrixTransform(inv);
+  const b=new DOMPoint(box.right,box.bottom).matrixTransform(inv);
+  const x=(a.x+b.x)/2,y=(a.y+b.y)/2,w=Math.abs(a.x-b.x),h=Math.abs(a.y-b.y);
+  if(!Number.isFinite(w+h+x+y)) return;
+  const l=Math.floor((x-w/2-140)/1500),r=Math.floor((x+w/2+140)/1500);
+  const t=Math.floor((y-h/2-140)/1100),u=Math.floor((y+h/2+140)/1100);
+  const key=[l,r,t,u,game.sites.length].join('/');
+  if(key===terrainKey) return;
+  terrainKey=key;
+  const wild=$('#wild');
+  if((r-l+1)*(u-t+1)>48) {
+    wild.innerHTML=world.overview(x,y,w*1.4,h*1.4).filter(c=>!game.byKey.has(c.key)).map(c=>
+      `<path fill="hsl(${c.hue} 75% 55%)" d="${polygon(c.x,c.y,115*c.stride,c.sides)}"/>`).join('');
+    return;
+  }
+  const needed=new Set();
+  for(let i=0;i<=r-l;i++) for(let j=0;j<=u-t;j++) needed.add([l+i,t+j].join(','));
+  for(const child of [...wild.children]) {
+    if(!needed.delete(child.dataset.key)) child.remove();
+    else for(const part of [...child.children]) if(game.byKey.has(part.dataset.key)) part.remove();
+  }
+  const add=()=>{
+    if(key!==terrainKey||!needed.size) return;
+    const id=needed.values().next().value;needed.delete(id);
+    const chunks=world.chunk(...id.split(',').map(Number));
+    const available=chunks.filter(c=>c.count&&!game.byKey.has(c.center));
+    wild.insertAdjacentHTML('beforeend',`<g data-key="${id}">${available.map(c=>`<g data-key="${c.center}">${cluster(c)}</g>`).join('')}</g>`);
+    if(needed.size) requestAnimationFrame(add);
+  };
+  requestAnimationFrame(add);
+}
+function tint(t) {return t?t.i?'black':'white':'neutral';}
+
+// Endpoints remain the exact graph sites. Bundles wander around a
+// shared centerline, with finer filaments splitting and rejoining it.
+function fibers(a,b,resource,key,group=null) {
+  const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+  if(len<1) {group?.replaceChildren();return '';}
+  const nx=-dy/len,ny=dx/len,rand=randomStream(key);
+  const span=Math.min(114,len*.12);
+  const segments=Math.max(3,Math.ceil(len/165));
+  const bend=(rand()-.5)*span*1.9,phase=rand()*6;
+  function at(t,fuzz=0) {
+    const offset=Math.sin(t*Math.PI)*(bend+span*.32*Math.sin(9*t+phase)+fuzz);
+    return [round(a.x+t*dx+nx*offset),round(a.y+t*dy+ny*offset)];
+  }
+  function strand(fuzz) {
+    let path='M'+at(0),prev=at(0);
+    for(let i=1;i<=segments;i++) {
+      const point=at(i/segments,(rand()-.5)*fuzz);
+      path+='Q'+prev+' '+[round((prev[0]+point[0])/2),round((prev[1]+point[1])/2)];
+      prev=point;
+    }
+    return path+'L'+prev;
+  }
+  const trunk=strand(0),web=Array.from({length:9},()=>strand(span*1.8)).join('');
+  const count=Math.max(1,Math.round(len/85));
+  let shapes='';
+  for(let i=0;i<count;i++) {
+    const [x,y]=at((i+.35+rand()*.3)/count,(rand()-.5)*span*.24);
+    shapes+=polygon(x,y,Math.min(15+rand()*8,len*.11),resource.sides,Math.atan2(dy,dx));
+  }
+  const layers=[['web',web],['vein',trunk],['cargo',shapes],['mist',strand(span*1.1)],
+    ['mist slow',strand(span*1.4)],['rim',trunk],['flow',trunk]];
+  // Keep the animations running as the front advances.
+  if(group?.children.length) {
+    layers.forEach(([,d],i)=>group.children[i].setAttribute('d',d));
+    return;
+  }
+  const color=`fill="hsl(${resource.hue} 93% 62%)"`;
+  const markup=layers.map(([cls,d])=>`<path class="${cls}" ${cls==='cargo'?color:''} d="${d}"/>`).join('');
+  if(group) group.innerHTML=markup;
+  return markup;
+}
+// Harvesting leaves a fine branching trace, separate from live supply
+// links. Extend the nearest older filament toward each newly spent cell.
+function mycelium(s,owner) {
+  if(!s.root) {
+    s.root=document.createElementNS('http://www.w3.org/2000/svg','g');
+    $('#roots').append(s.root);
+    s.reach=1;
+  }
+  s.root.setAttribute('class',owner+(s.left?'':' dry'));
+  const reach=Math.min(s.cells.length,1+s.spent);
+  for(;s.reach<reach;s.reach++) {
+    const b=s.cells[s.reach];
+    const a=s.cells.slice(0,s.reach).reduce((p,q)=>distance(p,b)<distance(q,b)?p:q);
+    const rand=randomStream(seed+'root'+b.id);
+    let d='';
+    for(let n=0;n<5;n++) {
+      const x=(a.x+b.x)/2+(rand()-.5)*94,y=(a.y+b.y)/2+(rand()-.5)*94;
+      d+='M'+a.x+','+a.y+'Q'+x+','+y+' '+b.x+','+b.y;
+      const bud=b.poly[Math.floor(rand()*b.poly.length)];
+      d+='Q'+(b.x+rand()*28-14)+','+(b.y+rand()*28-14)+' '+bud.join(',');
+    }
+    s.root.insertAdjacentHTML('beforeend',`<path class="lace" d="${d}"/><path class="sap" d="${d}"/>`);
+  }
+}
 function render() {
   const next=game.teams.map(t=>t.edges.map(e=>e.join('/')).join(';')).join('|');
   if(signature!==next) {
     signature=next;
+    // Expand the opening frame only until the viewer takes the camera.
+    if(following) {
+      const inv=map.getScreenCTM().inverse(),matrix=inv.multiply($('#arena').getScreenCTM());
+      const outside=game.sites.some(s=>{
+        if(!s.owner) return false;
+        const p=new DOMPoint(s.hub.x,s.hub.y).matrixTransform(matrix);
+        return Math.abs(p.x-cx)*scale>map.clientWidth/2-20||Math.abs(p.y-cy)*scale>map.clientHeight/2-20;
+      });
+      if(outside) center();
+    }
     links=game.teams.flatMap(t=>t.edges);
     updateScore();
     $('#trees').innerHTML=game.teams.map(t=>`<g class="${tint(t)}">${t.edges.map(([i,j])=>{
       const a=cells[i],b=cells[j];
-      return a.center===b.center?line(a,b,'twig')+`<circle cx="${b.x}" cy="${b.y}" class="bud"/>`:
-        line(a,b,'supply')+line(a,b,'flow');
+      return fibers(a,b,b,i+'/'+j);
     }).join('')}</g>`).join('');
   }
   for(const t of game.teams) {
@@ -198,10 +319,26 @@ function render() {
     el.querySelector('i').style.transform='scaleX('+t.stock/100+')';
     el.title=Math.round(t.stock)+' reserve · '+Math.round(t.health)+'% health · '+t.needs.length+' unmet needs';
   }
-  $('#lanes').textContent=game.lanes.length?game.lanes.length+(game.lanes.length===1?' lane':' lanes'):'Expanding';
+  $('#lanes').textContent=game.winner?names[game.winner.i]+' wins':game.lanes.length?game.lanes.length+(game.lanes.length===1?' lane':' lanes'):'Expanding';
   sound?.tension(Math.min(1,game.lanes.length/10));
+  if(game.winner) {
+    paused=true;pauseClock();
+    $('#pause').textContent='Replay';
+    $('#lanes').title=game.reason;
+  }
+  if($('#terrain').children.length!==game.sites.length) {
+    const start=$('#terrain').children.length;
+    $('#terrain').insertAdjacentHTML('beforeend',game.sites.slice(start).map((s,i)=>
+      `<g data-patch="${i+start}">${s.cells.map(cluster).join('')}</g>`).join(''));
+    stream();
+  }
   game.sites.forEach((s,i)=>{
     const owner=tint(s.owner),el=$('#terrain').children[i];
+    if(s.spent) mycelium(s,owner);
+    if(s.previousSpent!==s.spent) {
+      s.previousSpent=s.spent;
+      for(let j=0;j<s.spent;j++) el.children[j].classList.add('spent');
+    }
     if(el.getAttribute('class')!==owner) {
       el.setAttribute('class',owner);
       const node=$('#hubs').children[i];
@@ -224,31 +361,40 @@ function render() {
     if(!el) {
       el=document.createElementNS('http://www.w3.org/2000/svg','g');
       el.dataset.lane=key;
-      el.innerHTML=line(a,b,'bed')+line(a,b,'attack ice')+line(b,a,'attack ember')+
-        '<g class="clash"><circle class="pulse"/><circle class="spark"/></g>';
+      el.innerHTML='<g class="white"></g><g class="black"></g><g class="clash"><circle class="pulse"/><circle class="spark"/></g>';
       group.append(el);
     }
     used.add(el);
     const x=a.x+(b.x-a.x)*lane.pos,y=a.y+(b.y-a.y)*lane.pos;
-    for(const l of el.querySelectorAll('.attack')) {
-      l.setAttribute('x2',x);l.setAttribute('y2',y);
-    }
+    fibers(a,{x,y},a,key+'0',el.children[0]);
+    fibers(b,{x,y},b,key+'1',el.children[1]);
     el.lastElementChild.style.transform='translate('+x+'px,'+y+'px)';
   }
   for(const el of [...group.children]) if(!used.has(el)) el.remove();
-  $('#score').textContent=game.captures+' captures · '+Math.floor(game.tick/2)+' seconds';
+  $('#score').textContent=(game.winner?names[game.winner.i]+' wins · '+game.reason+' · ':'')+game.captures+' captures · '+Math.floor(game.tick/2)+' seconds';
   $('#stats').textContent=game.teams.map(t=>names[t.i]+' · '+Math.round(t.stock)+' reserve · '+Math.round(t.health)+'% health · '+t.edges.length+'/12 links · '+t.needs.length+' unmet').join('\n');
   inspect();
 }
 let inspected=null;
 function inspect() {
+  const lane=game.lanes.find(l=>l.a.id+'/'+l.b.id===inspected);
+  if(lane) {
+    const detail=(a,b)=>{
+      const n=colorNumber(b.hub.hue),k=a.hub.sides;
+      const bonus=affinity(a.hub,b.hub);
+      const match=bonus===0?'coprime':bonus===1.05?'divides':'shared factor';
+      return names[a.owner.i]+' · '+k+' sides vs color '+n+' ('+match+') +'+bonus;
+    };
+    $('#inspect').textContent=detail(lane.a,lane.b)+'\n'+detail(lane.b,lane.a);
+    return;
+  }
   const s=game.sites[inspected];
   $('#inspect').textContent=s?[s.owner?names[s.owner.i]:'Neutral',hueName(s.hub.hue),shapeNames[s.hub.sides],s.hub.tier,
-    '+'+s.yield.toFixed(1)+'/s'].join(' · '):'';
+    'Color '+colorNumber(s.hub.hue),s.left?Math.ceil(s.left)+' left':'Exhausted'].join(' · '):'';
 }
 function pauseClock() {
   lastTick=performance.now();
-  $('#pause').textContent=paused?'Play':'Pause';
+  $('#pause').textContent=game?.winner?'Replay':paused?'Play':'Pause';
   map.classList.toggle('paused',paused||menu.open||document.hidden);
 }
 function tick() {
@@ -262,7 +408,7 @@ function tick() {
 }
 setInterval(tick,50);
 document.addEventListener('visibilitychange',pauseClock);
-$('#pause').onclick=()=>{paused=!paused;pauseClock();};
+$('#pause').onclick=()=>{if(game.winner) return load(seed);paused=!paused;pauseClock();};
 $('#speed').onclick=()=>{
   speed=speed===4?1:speed*2;
   $('#speed').textContent=speed+'×';map.style.setProperty('--speed',speed);
@@ -280,10 +426,11 @@ map.onpointerdown=e=>{
 };
 map.onpointermove=e=>{
   if(!drag) {
-    const index=e.target.closest('[data-patch]')?.dataset.patch;
+    const index=e.target.closest('[data-lane]')?.dataset.lane??e.target.closest('[data-patch]')?.dataset.patch;
     if(inspected!==index) {inspected=index;inspect();}
     return;
   }
+  following=false;
   cx=drag.cx-(e.clientX-drag.x)/scale;
   cy=drag.cy-(e.clientY-drag.y)/scale;
   view();
@@ -296,7 +443,7 @@ map.onkeydown=e=>{
   if(e.key==='-') zoom(1/1.3);
 };
 document.addEventListener('keydown',e=>{
-  if(e.code==='Space'&&!menu.open&&!e.repeat&&!e.target.closest('button')) {
+  if(e.code==='Space'&&!game.winner&&!menu.open&&!e.repeat&&!e.target.closest('button')) {
     e.preventDefault();$('#pause').click();
   }
 });
@@ -315,7 +462,7 @@ menu.onclose=()=>{
 $('#resume').onclick=$('#close').onclick=()=>menu.close();
 input.oninput=()=>input.setCustomValidity('');
 $('form').onsubmit=e=>{e.preventDefault();load(input.value.trim());};
-window.onresize=()=>{if(scale===initialScale) center();else view();};
+window.onresize=()=>{if(following) center();else view();};
 
 // A second finger cancels the pan before the pinch changes the camera.
 let pinch=0;

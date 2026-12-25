@@ -1,66 +1,69 @@
+// Each 15-degree hue band has a number from 1 to 24.
+function colorNumber(hue) {return 1+Math.floor(hue/15);}
+function affinity(attacker,defender) {
+  let a=attacker.sides,b=colorNumber(defender.hue);
+  while(b) [a,b]=[b,a%b];
+  return a===attacker.sides?1.05:a>1 ? .45 : 0;
+}
 // Fixed simulation ticks. Only the seed and the tick count affect decisions.
 function createBattle(world,seed) {
   const rng=randomStream(seed+'-opponents');
-  const points={},keys=new Set();
-  for(let y=-2;y<=2;y++) for(let x=-2;x<=2;x++) {
-    for(const c of world.chunk(x,y)) if(c.count) keys.add(c.center);
-  }
-  const rank=p=>Math.hypot((p.x-750)/1.65,p.y-550);
-  const patches=[...keys].map(k=>world.patch(k)).sort((a,b)=>rank(a.hub)-rank(b.hub)).slice(0,17);
-  const sites=patches.map(({hub,members})=>{
-    for(const c of members) points[c.id]=c;
-    return {hub,members,id:hub.id,owner:null,near:[],rest:0,branches:[]};
-  });
-  // A shared planar set of potential lanes prevents the two trees crossing.
-  const paths=[],candidates=[];
-  for(const a of sites) for(const b of sites) if(a.id<b.id)
-    candidates.push({a,b,edge:[a.id,b.id],length:distance(a.hub,b.hub)});
-  candidates.sort((a,b)=>a.length-b.length);
-  for(const c of candidates) {
-    const {a,b,edge,length}=c;
-    if(length>2300&&a.near.length&&b.near.length) continue;
-    if(paths.some(p=>crosses(points,edge,p.edge))) continue;
-    paths.push(c);
-    a.near.push(b);b.near.push(a);
-  }
-  // Keep even very sparse seeds connected across gaps in the terrain.
-  const connected=new Set([sites[0]]);
-  for(const s of connected) for(const n of s.near) connected.add(n);
-  while(connected.size<sites.length) {
-    const c=candidates.find(p=>connected.has(p.a)!==connected.has(p.b)&&
-      !paths.some(q=>crosses(points,p.edge,q.edge)));
-    if(!c) break;
-    paths.push(c);c.a.near.push(c.b);c.b.near.push(c.a);
-    const queue=new Set([c.a,c.b]);
-    for(const s of queue) if(!connected.has(s)) {
-      connected.add(s);for(const n of s.near) queue.add(n);
+  const points={},sites=[],paths=[],byId=new Map(),byKey=new Map();
+  const explored=new Set(),reserved=[];
+  // Each newly held patch reveals its surrounding range bins. Viewing
+  // terrain never reveals it to an AI or advances its random stream.
+  function reveal(col,row) {
+    const added=[];
+    for(let y=row-1;y<=row+1;y++) for(let x=col-1;x<=col+1;x++) {
+      const key=x+','+y;
+      if(explored.has(key)) continue;
+      explored.add(key);
+      const patch=world.patch(key);
+      if(!patch) continue;
+      const {hub,members}=patch;
+      for(const c of members) points[c.id]=c;
+      const capacity=16+members.reduce((sum,c)=>sum+c.count*.23,0);
+      const s={hub,members,id:hub.id,col:x,row:y,owner:null,near:[],rest:0,branches:[],
+        yield:.8+hub.sides*.16,capacity,left:capacity,spent:0};
+      sites.push(s);byId.set(s.id,s);byKey.set(key,s);added.push(s);
+    }
+    if(!added.length) return;
+    const candidates=[];
+    for(const a of added) for(const b of sites) {
+      if(a===b||added.includes(b)&&a.id>b.id) continue;
+      const length=distance(a.hub,b.hub);
+      if(length<3600) candidates.push({a,b,edge:[a.id,b.id],length});
+    }
+    for(const c of candidates.sort((a,b)=>a.length-b.length)) {
+      const {a,b,edge,length}=c;
+      if(length>2450&&a.near.length>=2&&b.near.length>=2) continue;
+      if(reserved.some(e=>crosses(points,edge,e))) continue;
+      paths.push(c);reserved.push(edge);a.near.push(b);b.near.push(a);
+    }
+    paths.sort((a,b)=>a.length-b.length);
+    for(const s of added) {
+      const options=sites.filter(o=>o!==s).sort((a,b)=>distance(a.hub,s.hub)-distance(b.hub,s.hub));
+      s.requests=['hue','sides'].map(key=>({key,target:options.find(o=>o.hub[key]!==s.hub[key])?.hub})).filter(r=>r.target);
+      s.cells=[...s.members].sort((a,b)=>distance(a,s.hub)-distance(b,s.hub));
+      for(const c of s.cells.slice(1)) {
+        const edge=[s.id,c.id];
+        if(reserved.some(e=>crosses(points,e,edge))) continue;
+        reserved.push(edge);s.branches.push(edge);
+      }
     }
   }
-  const reserved=paths.map(p=>p.edge);
-  for(const s of sites) {
-    const {hub,members}=s;
-    const nearby=members.filter(c=>c!==hub).sort((a,b)=>distance(a,hub)-distance(b,hub));
-    for(const c of nearby) {
-      const edge=[s.id,c.id];
-      if(reserved.some(e=>crosses(points,e,edge))) continue;
-      reserved.push(edge);s.branches.push(edge);
-      if(s.branches.length===4) break;
-    }
-    const options=sites.filter(o=>o!==s).sort((a,b)=>distance(a.hub,hub)-distance(b.hub,hub));
-    s.requests=['hue','sides'].map(key=>({key,target:options.find(o=>o.hub[key]!==hub[key])?.hub})).filter(r=>r.target);
-    s.yield=.65+hub.sides*.095+Math.min(.6,members.length/70);
-  }
-  const byId=new Map(sites.map(s=>[s.id,s]));
+  reveal(0,0);
   const sims=[...sites].sort((a,b)=>a.hub.x-b.hub.x);
   const teams=[sims[0],sims.at(-1)].map((base,i)=>{
     const t={base,i,stock:72,health:100,order:[],next:0,focus:null,edges:[],needs:[],held:[]};
     base.owner=t;return t;
   });
-  const game={points,sites,teams,paths,lanes:[],tick:0,captures:0,step};
+  const game={points,sites,teams,paths,byKey,lanes:[],tick:0,captures:0,step,winner:null};
+  for(const t of teams) reveal(t.base.col,t.base.row);
   const fronts=new Map();
   function claim(s,t) {
     s.owner=t;s.rest=game.tick+4;
-    if(t) t.order.push(s.hub.center);
+    if(t) {t.order.push(s.hub.center);reveal(s.col,s.row);}
   }
   function inventory(t) {
     // Kruskal in route-length order. Disconnected patches lose supply.
@@ -73,29 +76,43 @@ function createBattle(world,seed) {
     for(const s of sites) if(s.owner===t&&root(s)!==root(t.base)) claim(s,null);
     t.held=sites.filter(s=>s.owner===t);
     t.edges=rooted(edges,t.base.id);
-    const claims=new Map(t.held.map(s=>[s.id,s.hub]));
+    const claims=new Map(t.held.filter(s=>s.left>0).map(s=>[s.id,s.hub]));
     const result=balanceNeeds(claims,[...new Set(t.order)],c=>byId.get(c.id).requests);
     t.order=result.sequence;t.needs=result.needs;
     // Prune low-value local branches first, keeping the 12-link budget.
-    const locals=t.held.flatMap(s=>s.branches.map((edge,i)=>({edge,
-      priority:(s===t.focus?3:0)+s.yield-i+(s.near.some(n=>n.owner&&n.owner!==t)?1:0)})));
+    const locals=[];
+    for(const s of t.held) if(s.left>0&&s.branches.length) {
+      const reach=Math.ceil((1-s.left/s.capacity)*s.branches.length);
+      for(let j=0;j<Math.min(4,reach);j++) {
+        locals.push({edge:s.branches[reach-1-j],priority:(s===t.focus ? .35 : 0)+s.yield-j});
+      }
+    }
     locals.sort((a,b)=>b.priority-a.priority);
-    const room=Math.max(0,12-t.edges.length);
-    t.edges.push(...locals.slice(0,room).map(c=>c.edge));
-    t.income=t.held.reduce((sum,s)=>sum+s.yield,0)+.28*Math.min(room,locals.length);
+    t.edges.push(...locals.slice(0,Math.max(0,12-t.edges.length)).map(c=>c.edge));
+  }
+  function harvest(t) {
+    t.income=0;
+    for(const s of t.held) {
+      const branches=t.edges.filter(e=>e[0]===s.id&&points[e[1]].center===s.hub.center).length;
+      const take=Math.min(s.left,(s.yield+.32*branches)*.5);
+      s.left-=take;
+      s.spent=Math.floor(s.cells.length*(1-s.left/s.capacity));
+      t.income+=take*2;
+    }
   }
   function decide(t) {
     const enemy=teams[1-t.i];
-    const options=sites.filter(s=>!s.owner&&s.rest<=game.tick&&s.near.some(n=>n.owner===t));
+    const options=sites.filter(s=>!s.owner&&s.left>0&&s.rest<=game.tick&&s.near.some(n=>n.owner===t));
     const scored=options.map(s=>{
       const matches=t.needs.filter(n=>s.hub[n.key]===n.target[n.key]).length;
       const advance=distance(s.hub,enemy.base.hub)/800;
       const pressure=s.near.filter(n=>n.owner===enemy).length;
-      const value=matches*4+s.yield-advance+pressure*(t.stock>45?.42:-1)+rng()*1.5;
+      const advantage=s.near.reduce((v,n)=>n.owner!==enemy?v:v+affinity(s.hub,n.hub)-affinity(n.hub,s.hub),0);
+      const value=advantage+matches*2+s.yield+s.left/20-advance+pressure*(t.stock>45?.42:-1)+rng()*1.5;
       return {s,value};
     }).sort((a,b)=>b.value-a.value);
-    if(scored.length&&t.stock>=16&&t.held.length<12) {
-      claim(scored[0].s,t);t.stock-=9;
+    if(scored.length&&t.stock>=16&&t.held.length<10) {
+      claim(scored[0].s,t);t.stock-=7;
     }
     const border=t.held.filter(s=>s.near.some(n=>n.owner===enemy));
     t.focus=border[Math.floor(rng()*border.length)]??null;
@@ -104,10 +121,11 @@ function createBattle(world,seed) {
   function force(s) {
     const t=s.owner;
     const branches=t.edges.filter(e=>e[0]===s.id&&points[e[1]].center===s.hub.center).length;
-    return .35+.55*s.yield+.14*branches+.007*t.stock+.004*t.health+
-      (t.focus===s?1.35:0)+Math.max(0,8-t.held.length)*.18+(s===t.base?2:0);
+    return .35+(s.left>0 ? .5*s.yield : 0)+.12*branches+.012*t.stock+.006*t.health+
+      (t.focus===s?1.2:0)+.075*t.held.length+(s===t.base ? .35:0);
   }
   function step() {
+    if(game.winner) return;
     game.tick++;
     const first=game.tick%2;
     for(const t of [teams[first],teams[1-first]]) if(t.next<=game.tick) decide(t);
@@ -118,37 +136,43 @@ function createBattle(world,seed) {
       const a=p.a.owner.i===0?p.a:p.b,b=a===p.a?p.b:p.a;
       const prior=fronts.get(p);
       const lane=prior?.a===a?prior:{a,b,pos:.5};
-      const delta=force(a)-force(b);
-      lane.pos+=.022*delta+(rng()-.5)*.045;
+      const delta=force(a)-force(b)+affinity(a.hub,b.hub)-affinity(b.hub,a.hub);
+      lane.pos+=.034*delta+(rng()-.5)*.045;
       lane.pos=Math.max(0,Math.min(1,lane.pos));
-      if(b===b.owner.base) lane.pos=Math.min(.87,lane.pos);
-      if(a===a.owner.base) lane.pos=Math.max(.13,lane.pos);
       lanes.push(lane);
     }
     fronts.clear();active.forEach((p,i)=>fronts.set(p,lanes[i]));
     for(const t of teams) {
-      t.drain=1.1*active.length+.095*t.held.length**2+.55*t.needs.length;
+      harvest(t);
+      t.drain=.87*active.length+.62*t.held.length+.4*t.needs.length;
       t.stock=Math.max(0,Math.min(100,t.stock+(t.income-t.drain)*.5));
       const strain=healthRate({needs:t.needs,length:networkLength(points,t.edges)/100,excess:Math.max(0,t.edges.length-12)});
-      t.health=Math.max(0,Math.min(100,t.health+.5*(strain+(t.stock>25?2.4:0)-(t.stock===0?7:0))));
+      t.health=Math.max(0,Math.min(100,t.health+.5*(strain+(t.stock>25?2.4:0)-(t.stock===0?10:0))));
     }
     // Resolve a single breakthrough per tick, then recompute supply.
     const breach=lanes.find(l=>l.pos>=1||l.pos<=0);
     if(breach) {
       const lost=breach.pos>=1?breach.b:breach.a;
       const winner=breach.pos>=1?breach.a.owner:breach.b.owner;
-      claim(lost,winner.held.length<13?winner:null);winner.stock=Math.max(0,winner.stock-10);game.captures++;
+      if(lost===lost.owner.base) {
+        game.winner=winner;game.reason='Home captured';
+        for(const s of sites) if(s.owner!==winner) s.owner=null;
+        if(winner.held.length>=13) {
+          const source=breach.pos>=1?breach.a:breach.b;
+          const leaf=winner.edges.find(([a,b])=>b!==source.id&&!winner.edges.some(([p])=>p===b));
+          if(leaf) byId.get(leaf[1]).owner=null;
+        }
+        lost.owner=winner;
+      } else claim(lost,winner.held.length<13?winner:null);
+      winner.stock=Math.max(0,winner.stock-5);game.captures++;
     }
-    for(const t of teams) if(t.health<=0) {
-      const retreat=t.held.filter(s=>s.owner===t&&s!==t.base)
-        .sort((a,b)=>distance(b.hub,t.base.hub)-distance(a.hub,t.base.hub))[0];
-      if(retreat) claim(retreat,null);
-      t.health=55;t.stock=45;t.next=game.tick+5;
+    for(const t of teams) if(!game.winner&&t.health<=0) {
+      game.winner=teams[1-t.i];game.reason='Network collapse';
     }
     for(const t of teams) inventory(t);
-    game.lanes=lanes.filter(l=>l.a.owner===teams[0]&&l.b.owner===teams[1]);
+    game.lanes=game.winner?[]:lanes.filter(l=>l.a.owner===teams[0]&&l.b.owner===teams[1]);
   }
   for(const t of teams) inventory(t);
   return game;
 }
-if(typeof module!=='undefined') module.exports={createBattle};
+if(typeof module!=='undefined') module.exports={createBattle,colorNumber,affinity};

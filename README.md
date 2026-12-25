@@ -2,7 +2,7 @@
 
 [Watch Planar](https://or13.github.io/planar/)
 
-Frost and Ember compete for colored patches on a seeded map. Both AI
+Two slime molds, White and Black, compete for finite resources on an infinite seeded map. Both AI
 networks play autonomously. Drag to pan, scroll or pinch to zoom and
 press ◎ to fit the battlefield. Pause with Space or the Pause button.
 The speed control cycles through 1×, 2× and 4×. The menu and hidden tabs
@@ -10,29 +10,34 @@ pause the simulation. Camera controls never affect decisions.
 
 ## Reading a battle
 
-- Diamonds mark permanent home patches. Rings mark other hubs.
-- Solid lines carry supply. Each tree can sustain 12 links. Both AIs
-  prune local branches to make room for connections between hubs.
-- Dashed lines are battle lanes. Each active lane spends reserves on
-  both sides. The moving white front advances toward the weaker hub.
-  A breakthrough takes the patch or neutralizes it at capacity.
-- The two bars show reserves. Hover over a patch for its yield and
-  rarity. Open Menu for health, link counts and unmet needs.
+- The diamonds are home patches. Capture the opposing home or outlast its health to win.
+- Colored polygons on the fibers represent the captured patch. Black and white particles identify the network. Each tree supports 12 live links.
+- Feeding spreads smaller fibers through the patch. Cells darken as they run dry. Capture never replenishes a patch.
+- Every battle lane drains both sides. The moving white front pushes toward the weaker hub. Hubs cut off from home lose their supply.
+- Bars show reserves. Hover over a discovered patch to see the remaining amount. Open Menu for health, links and unmet needs.
 
-Each patch supplies resources based on shape and size. Shapes request
-colors and colors request shapes. Each AI weighs missing traits, yield,
-distance and enemy contact before expanding. Unmet needs and exhausted
-reserves weaken the tree. A collapse forces a retreat, and any patch cut
-off from home becomes neutral. Defending a larger territory costs more.
-The protected homes keep the match running through repeated reversals.
+## Factors and colors
+
+Hue bands are numbered 1–24 in 15° steps from red. Each attacker compares
+its polygon’s side count with the opposing color number. A greatest common
+divisor of one adds nothing. A shared factor adds 0.45, or 1.05 if the
+side count divides the color number exactly. For example, against color 12,
+a triangle earns 1.05, a heptagon gets zero, and against color 10 a
+hexagon earns 0.45. Hover over a contested fiber to see both bonuses.
+
+Both AIs consider those matchups when expanding. Supplies, health, active
+branches and concentration of force also affect combat. Shapes request
+colors and colors request shapes. Spent patches stop satisfying needs.
+An exhausted or unbalanced mold can collapse. Replay repeats the seed.
 
 ## Terrain
 
-Each match samples up to 17 patches near the origin of the seeded world.
-A patch uses the cell closest to its centroid as its hub. Both AIs use
-the same noncrossing routes between hubs. Each controls a minimum
-spanning tree over its connected routes. The camera fits the same field
-in portrait or landscape orientation.
+The simulation reveals neighboring patches as each mold expands. The
+viewer loads independent chunks while panning and uses sampled range
+markers at distant zoom levels. Each patch’s hub is the cell nearest
+its centroid. Both networks use the same noncrossing routes between
+hubs. The underlying graph stays planar while the rendered fibers
+wander and split. The camera follows expansion until you pan or zoom.
 
 Six seeded profiles include curved ridges, crescents, forks, scalloped
 massifs, tapered slopes and eroded chains. Wider gaps and a resource-free

@@ -85,8 +85,8 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 }
 
 
-.ice {--team:#55e4ff;--print:#00748c}
-.ember {--team:#ff795f;--print:#bc3a22}
+.white {--team:#fff;--print:var(--ink);--edge:#111}
+.black {--team:#000;--print:var(--ink);--edge:#eee}
 .neutral {--team:#939ba5}
 #stats {white-space:pre-line;font:11px/1.8 var(--mono)}
 #map:focus:not(:focus-visible) {outline:none}
@@ -96,10 +96,10 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 .team strong {color:var(--print)}
 .team span,#lanes {font:11px var(--mono);white-space:nowrap}
 .team span {color:#646d76}
-.team.ember {flex-direction:row-reverse}
+.team.black {flex-direction:row-reverse}
 .bar {height:4px;flex:1;background:var(--line);min-width:35px}
 .bar i {display:block;height:100%;background:var(--print);transform-origin:right;transition:transform .45s}
-.ember .bar i {transform-origin:left}
+.black .bar i {transform-origin:left}
 #lanes {text-align:center;min-width:68px}
 #pause {min-width:63px}
 #speed {font-family:var(--mono);padding:0 5px}
@@ -112,13 +112,27 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 #terrain [data-patch]:hover .glyphs {fill:hsl(var(--h) 100% 75%)}
 #network {fill:none;stroke:none}
 #network line,#network circle,#network rect {stroke:var(--team);vector-effect:non-scaling-stroke}
-#network .supply {stroke-width:2}
-#network .twig {stroke-width:1.4}
-#network .bud {fill:var(--team);r:calc(2px * var(--unit))}
-#network .flow {stroke:white;stroke-width:2;stroke-dasharray:2 44;animation:forward calc(2s / var(--speed)) linear infinite}
-#network .bed {stroke:#fff3;stroke-width:1}
-#network .attack {stroke-width:2.2;stroke-dasharray:4 8;animation:rush calc(.5s / var(--speed)) linear infinite;transition:x2 calc(.5s / var(--speed)) linear,y2 calc(.5s / var(--speed)) linear}
-.clash {transition:transform calc(.5s / var(--speed)) linear}
+#map {background:#22252a}
+.team strong::before {display:inline-block;content:"";width:10px;height:10px;border-radius:50%;background:var(--team);border:1px solid #969696;vertical-align:middle;margin-right:5px}
+.bar {background:#989898;height:6px;border:1px solid #aaa}
+.bar i {background:var(--team)}
+#wild {opacity:.38;pointer-events:none}
+#terrain .spent {opacity:.13;filter:grayscale(1)}
+#network path {vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.web {stroke:var(--team);stroke-width:.75;opacity:.31}
+.vein {stroke:var(--team);stroke-width:3;opacity:.46}
+.cargo {stroke:#0a0a0a80;stroke-width:.7}
+#network .rim,#network .flow {stroke-dasharray:.15 13;animation:forward calc(1.6s / var(--speed)) linear infinite}
+#network .rim {stroke:var(--edge);stroke-width:3.8}
+#network .flow {stroke:var(--team);stroke-width:2.8}
+#fronts .web {pointer-events:stroke}
+#fronts path {pointer-events:painted}
+#fronts .vein {stroke-width:5;opacity:.5}
+#fronts .rim,#fronts .flow {animation-duration:calc(.8s / var(--speed))}
+#network .black .base,#network .black .hub {fill:#bbb;stroke:black}
+#network .black .wave {stroke:#aaa}
+#network .black .core {stroke:black;fill:black}
+#network .clash {pointer-events:none}
 #network .pulse,#network .spark {stroke:white;r:calc(2.5px * var(--unit));fill:white}
 #network .pulse {animation:pulse calc(1.2s / var(--speed)) ease-out infinite;fill:none}
 #network .hub,#network .base {fill:#030507;stroke-width:2;r:calc(5px * var(--unit))}
@@ -126,7 +140,7 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 #network .base {x:calc(-8px * var(--unit));y:calc(-8px * var(--unit));width:calc(16px * var(--unit));height:calc(16px * var(--unit))}
 #network .core {fill:var(--team);r:calc(2px * var(--unit))}
 #network .wave {r:calc(7px * var(--unit));animation:wave 1.5s ease-out forwards}
-@keyframes forward {to {stroke-dashoffset:-46}}
+@keyframes forward {to {stroke-dashoffset:-52.6}}
 @keyframes rush {to {stroke-dashoffset:-12}}
 @keyframes pulse {to {transform:scale(4);opacity:0}}
 @keyframes wave {to {transform:scale(6);opacity:0}}
@@ -136,7 +150,7 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
  #network .wave,#network .pulse {display:none}
 }
 @media(prefers-color-scheme:dark) {
- .team strong {color:var(--team)}
+ .team strong {color:var(--ink)}
  .bar i {background:var(--team)}
  .team span {color:#afbbc4}
 }
@@ -155,3 +169,14 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
  h1 {font-size:18px}
  nav button {font-size:11px;padding:0 4px}
 }
+#network .mist,#network .sap {stroke:var(--team);stroke-width:1.65;stroke-dasharray:.1 6 .1 17 .1 3 .1 24;animation:seep calc(2.2s / var(--speed)) linear infinite}
+#network .slow {animation-duration:calc(3.2s / var(--speed));opacity:.7}
+#network .lace {stroke:var(--team);stroke-width:.72;opacity:.5}
+#network .sap {stroke-width:1.2;opacity:.76}
+#roots .dry {opacity:.27}
+#roots .dry .sap {display:none}
+@keyframes seep {to {stroke-dashoffset:-50.4}}
+#inspect {white-space:pre-line;line-height:1.65}
+#network .black .lace {opacity:.75}
+#roots .neutral {opacity:.36}
+#roots .neutral .sap {display:none}
