@@ -325,14 +325,20 @@ function fibers(a,b,resource,key,straight=false) {
     return path+'L'+prev;
   }
   const trunk=strand(0),web=Array.from({length:5},()=>strand(span*1.5)).join('');
-  const count=Math.max(1,Math.round(len/85));
-  let shapes='';
-  for(let i=0;i<count;i++) {
-    const [x,y]=at((i+.35+rand()*.3)/count,(rand()-.5)*span*.24);
-    shapes+=polygon(x,y,Math.min(10+rand()*5,len*.09),resource.sides,Math.atan2(dy,dx));
+  const layers=[['web',web],['vein',trunk]];
+  // Contest lanes carry only opposing monochrome particles. Colored
+  // resource glyphs belong to supply fibers, not the attack paths.
+  if(!straight) {
+    const count=Math.max(1,Math.round(len/85));
+    let shapes='';
+    for(let i=0;i<count;i++) {
+      const [x,y]=at((i+.35+rand()*.3)/count,(rand()-.5)*span*.24);
+      shapes+=polygon(x,y,Math.min(10+rand()*5,len*.09),resource.sides,Math.atan2(dy,dx));
+    }
+    layers.push(['cargo',shapes]);
   }
-  const layers=[['web',web],['vein',trunk],['cargo',shapes],['mist',Array.from({length:3},()=>strand(span*1.1)).join('')],
-    ['mist slow',Array.from({length:3},()=>strand(span*1.4)).join('')],['rim',trunk],['flow',trunk]];
+  layers.push(['mist',Array.from({length:3},()=>strand(span*1.1)).join('')],
+    ['mist slow',Array.from({length:3},()=>strand(span*1.4)).join('')],['rim',trunk],['flow',trunk]);
   const color=`fill="hsl(${resource.hue} 93% 62%)"`;
   return layers.map(([cls,d])=>`<path class="${cls}" ${cls==='cargo'?color:''} d="${d}"/>`).join('');
 }

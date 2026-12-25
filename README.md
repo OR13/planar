@@ -11,7 +11,7 @@ pause the simulation. Camera controls never affect decisions.
 ## Reading a battle
 
 - The diamonds are home patches. Capture the opposing home or outlast its health to win.
-- Colored polygons on the fibers represent the captured patch. Black and white particles identify the network. Each tree supports 12 live links.
+- Colored polygons on supply fibers represent the captured patch. Attack paths use only monochrome particles. Black and white particles identify the network. Each tree supports 12 live links.
 - Feeding spreads smaller fibers through the patch. Cells darken as they run dry. Capture never replenishes a patch.
 - Every battle lane drains both sides. The moving white front pushes toward the weaker hub. Hubs cut off from home lose their supply.
 - The single white-versus-black bar shows the two networks’ relative reserves. Hover over a discovered patch to see the remaining amount. Open Menu for health, links and unmet needs.
