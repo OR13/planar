@@ -56,30 +56,54 @@ document.addEventListener('visibilitychange',mix);
 let initialScale, world, visible=[], frameKey, radius, steps;
 const particles=particleFlow($('#particles'),home);
 const captured=new Map(), historyOfMoves=[], edits=[];
+const stock=new Map();
 let balance=0,rate=0,lastCredit=performance.now();
 function credit() {
-  const now=performance.now();
-  balance+=(now-lastCredit)*rate/1000;
+  const now=performance.now(),elapsed=(now-lastCredit)/1000;
   lastCredit=now;
+  balance=0;
+  for(const item of stock.values()) {
+    item.units+=elapsed*item.rate;
+    balance+=item.units;
+    if(item.counter) item.counter.textContent=Math.floor(item.units).toLocaleString();
+  }
   $('#amount').textContent=Math.floor(balance).toLocaleString();
 }
 setInterval(credit,250);
+function icon(g) {
+  const pts=Array.from({length:g.sides},(_,i)=>{
+    const a=2*Math.PI*i/g.sides-Math.PI/2;
+    return [16+14*Math.cos(a),16+14*Math.sin(a)].join(',');
+  }).join(' ');
+  return `<svg width="20" height="20" viewBox="0 0 32 32"><polygon points="${pts}" fill="hsl(${g.hue} 85% 60%)"/></svg>`;
+}
 function inventory() {
   credit();
-  const items=collection(captured);
-  rate=items.reduce((n,g)=>n+g.rate,0);
+  const products=loopProducts(cells,links,captured);
+  for(const item of stock.values()) {
+    item.rate=0;
+    item.loops=0;
+  }
+  for(const product of products) {
+    const item=stock.get(product.key)??{units:0,index:stock.size+1};
+    stock.set(product.key,Object.assign(item,product));
+  }
+  rate=products.reduce((sum,g)=>sum+g.rate,0);
   $('#rate').textContent='+'+rate.toFixed(2)+' / s';
-  $('#summary').textContent=items.length+' collection'+(items.length===1?'':'s');
-  $('#empty').hidden=!!items.length;
-  $('#resources').innerHTML=items.map(g=>{
-    const pts=Array.from({length:g.sides},(_,i)=>{
-      const a=2*Math.PI*i/g.sides-Math.PI/2;
-      return [16+14*Math.cos(a),16+14*Math.sin(a)].join(',');
-    }).join(' ');
-    return `<div class="item"><svg width="30" height="30" viewBox="0 0 32 32"><polygon points="${pts}" fill="hsl(${g.hue} 85% 60%)"/></svg>
-      <div>${g.hue}° · ${g.sides} sides<small>${g.sides} × ${g.count} × ${g.modifier.toFixed(3)}</small></div>
-      <b>+${g.rate.toFixed(2)}/s</b></div>`;
+  $('#summary').textContent=products.length+' active resource'+(products.length===1?'':'s');
+  $('#empty').hidden=!!stock.size;
+  const items=[...stock.values()].sort((a,b)=>Number(!a.loops)-Number(!b.loops)||a.index-b.index);
+  $('#resources').innerHTML=items.map(item=>{
+    const name=(item.ingredients.length>1?'Composite ':'Resource ')+String(item.index).padStart(2,'0');
+    const parts=item.ingredients.map(g=>
+      `<div class="part">${icon(g)}<span>${g.hue}° · ${g.sides} sides</span><span>${item.loops?'× '+g.count:''}</span></div>`
+    ).join('');
+    const source=item.loops?item.loops+' loop'+(item.loops===1?'':'s'):'Stored';
+    return `<section class="item"><div><strong>${name}</strong><small>${source}</small></div>
+      <div class="production"><b id="qty${item.index}">${Math.floor(item.units).toLocaleString()}</b>
+      <span>+${item.rate.toFixed(2)}/s</span></div>${parts}</section>`;
   }).join('');
+  for(const item of items) item.counter=$('#qty'+item.index);
 }
 function toggleInventory() {
   const open=$('#play').classList.toggle('open');
@@ -286,6 +310,7 @@ function load(name) {
   captured.clear();
   historyOfMoves.length=0;
   edits.length=0;
+  stock.clear();
   balance=rate=0;
   inventory();
   elements.clear();
@@ -309,6 +334,7 @@ function targets(from) {
   return set;
 }
 function render() {
+  inventory();
   owned=new Set([home,...links.flat()]);
   particles.update(cells,links,historyOfMoves.filter(m=>m.cycle.length).map(m=>m.cycle));
   updateScore();
@@ -453,7 +479,7 @@ function addPath(path) {
   }
   selected=path.at(-1);
   const gain=captured.size-count;
-  if(gain) {inventory();notify(`Captured ${gain} colored cell${gain===1?'':'s'}.`);}
+  if(gain) {notify(`Captured ${gain} colored cell${gain===1?'':'s'}.`);}
   render();
 }
 function beginStroke(id,p) {
@@ -598,7 +624,6 @@ function undo() {
   selected=links.pop()[0];
   const {found}=historyOfMoves.pop();
   for(const c of found) captured.delete(c.id);
-  if(found.length) inventory();
   render();
   center();
 };

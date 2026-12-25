@@ -377,3 +377,33 @@ function tightenNetwork(points,edges,origin,claimed,ensure=()=>{}) {
   return {edges:result,saved};
 }
 if(typeof module!=='undefined') Object.assign(module.exports,{tightenNetwork,networkLength,shortestPath});
+
+// Smallest enclosing face owns a cell, even for nested loops. The
+// sorted set of hue/side pairs defines the product, independently of
+// the order of drawing, loop direction and number of each ingredient.
+function loopProducts(points,edges,claimed) {
+  if(!claimed.size) return [];
+  const bins=faces(points,edges).map(ids=>{
+    const poly=ids.map(id=>points[id]);
+    return {poly,area:signedArea(poly),members:new Map()};
+  }).sort((a,b)=>a.area-b.area);
+  for(const [id,c] of claimed) {
+    const bin=bins.find(b=>enclosed(c,b.poly));
+    if(bin) bin.members.set(id,c);
+  }
+  const products=new Map();
+  for(const {members} of bins) {
+    if(!members.size) continue;
+    const ingredients=collection(members);
+    const key=ingredients.map(g=>g.key).join('+');
+    if(!products.has(key)) products.set(key,{key,loops:0,members:new Map()});
+    const product=products.get(key);
+    product.loops++;
+    for(const [id,c] of members) product.members.set(id,c);
+  }
+  return [...products.values()].map(({key,loops,members})=>{
+    const ingredients=collection(members);
+    return {key,loops,ingredients,rate:ingredients.reduce((sum,item)=>sum+item.rate,0)};
+  });
+}
+if(typeof module!=='undefined') module.exports.loopProducts=loopProducts;

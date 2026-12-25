@@ -83,7 +83,7 @@ select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
 #play {display:grid;grid-template-columns:minmax(0,1fr) 264px;min-height:0;position:relative}
 #particles {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 aside {background:#0a0d10;color:white;border-left:1px solid #22272b;overflow-y:auto;padding:24px 20px;min-height:0}
-.sideTitle,.item {display:flex;align-items:center;justify-content:space-between}
+.sideTitle,.item>div {display:flex;align-items:center;justify-content:space-between}
 aside h2 {font-size:20px;letter-spacing:-.6px}
 #amount {font:500 32px var(--mono);margin-top:24px;overflow-wrap:anywhere}
 #summary,#rate,.item {font:12px var(--mono)}
@@ -91,10 +91,14 @@ aside h2 {font-size:20px;letter-spacing:-.6px}
 .bar {height:2px;background:linear-gradient(90deg,#fb5447,#f2da49,#44d18f,#4999ff,#b46aff);margin:20px 0}
 #summary,#empty,.item small {color:#9da6ad}
 #empty {line-height:1.6}
-.item {padding:14px 0;border-bottom:1px solid #272c31;gap:8px;font-size:11px}
-.item div {flex:1}
-.item small {display:block;font-size:11px;margin-top:3px}
-.item b {font-weight:500}
+.item {padding:17px 0;border-bottom:1px solid #272c31}
+.item strong {font:600 14px Geist,Arial,sans-serif}
+.item small {font-size:11px}
+.production {margin:7px 0 13px;gap:5px;flex-wrap:wrap}
+.production b {font-weight:500;font-size:17px;overflow-wrap:anywhere}
+.production span {color:#c1cdd4;font-size:11px}
+.part {font-size:11px;color:#bdc9cd;gap:8px;margin-top:6px}
+.part span:last-child {margin-left:auto}
 #inventory,#hide {display:none}
 #network {stroke-width:2}
 #map .target .zone {cursor:crosshair}

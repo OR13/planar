@@ -17,8 +17,14 @@ Graph edges can only connect transit points and the origin. Close a loop to
 collect the colored cells whose centers lie inside. Overlapping loops count
 each cell once. Undoing a capture reduces the rate but keeps accrued units.
 
-The sidebar combines matching hue and side counts and sorts by hue, then
-descending side count. Each group generates `sides × polygon count × (1 + 0.08 × elevation)`
+Each loop produces one resource. Its identity comes from the distinct
+hue and side-count pairs inside it. A loop containing multiple types
+produces a composite, with no separate ingredient payouts. Identical
+combinations share a balance. If loops nest, only the innermost loop
+counts each cell. Splitting a loop recalculates production and keeps
+earned stock. Ingredients sort by hue, then descending side count.
+
+A product sums the contributions of its ingredients. Each contributes `sides × polygon count × (1 + 0.08 × elevation)`
 units per second, where elevation is hue divided by the greater of 285 and
 the highest configured hue. On small screens choose Yield to see the panel.
 
