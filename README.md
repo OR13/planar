@@ -2,8 +2,8 @@
 
 [Play Planar](https://or13.github.io/planar/)
 
-Start at the black cell. Choose a neighbor on a dashed line to connect its
-center. Select a claimed cell to branch or connect two already claimed
+Start at the black cell. Choose a white ring to connect a neighbor.
+Select a solid white point to branch or connect two already claimed
 neighbors to close a loop. Claim the reachable cells. Drag to pan, scroll to zoom,
 or use the on-screen controls. Undo removes the last edge.
 

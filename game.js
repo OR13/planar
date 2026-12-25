@@ -167,10 +167,7 @@ function render() {
   visibility();
   const line=([a,b])=>`<line x1="${cells[a].x}" y1="${cells[a].y}" x2="${cells[b].x}" y2="${cells[b].y}"/>`;
   const options=cells[selected].neighbors.filter(available).map(id=>[selected,id]);
-  $('#network').innerHTML=`<g stroke="white" stroke-width="7">${links.map(line).join('')}</g>
-    <g stroke="black" stroke-width="3">${links.map(line).join('')}</g>
-    <g stroke="white" stroke-width="5">${options.map(line).join('')}</g>
-    <g stroke="black" stroke-width="2.5" stroke-dasharray="5 4">${options.map(line).join('')}</g>`;
+  $('#network').innerHTML=links.map(line).join('')+'<g id="preview"></g>';
   $('#nodes').innerHTML=cells.map(c=>{
     if(!c.reachable) return '';
     const current=c.id===selected, target=available(c.id), mine=owned.has(c.id);
@@ -180,20 +177,20 @@ function render() {
     el.setAttribute('tabindex',mine||target?'0':'-1');
     el.setAttribute('aria-disabled',String(!mine&&!target));
     el.setAttribute('aria-pressed',String(mine));
-    const dot=(r,fill,stroke,w)=>`<circle cx="${c.x}" cy="${c.y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${w}"/>`;
-    if(!mine&&!target) return dot(2.6,'#dae2e4','none',0);
-    return (current?dot(16,'none','white',2):'')+
-      dot(10,'white','black',2.5)+(mine?dot(7,'black','none',0):'');
+    if(!mine&&!target) return '';
+    const radius=current?8:target?7:4;
+    const fill=target?'black':'white';
+    return `<circle cx="${c.x}" cy="${c.y}" r="${radius}" fill="${fill}" stroke="white" stroke-width="${target?2.5:1}"/>`;
   }).join('');
   $('#undo').disabled=!links.length;
   $('#score').textContent=`${owned.size} / ${total} cells · ${links.length} edges`;
-  $('#hint').textContent=owned.size===total?(ring===MAX_RING?'World connected.':'Zoom out to expand the map.'):options.length?'Choose an outlined neighbor.':'Select a black center to branch.';
+  $('#hint').textContent=owned.size===total?(ring===MAX_RING?'World connected.':'Zoom out to expand the map.'):options.length?'Choose an outlined neighbor.':'Select a white point to branch.';
   $('#info').textContent=describe(cells[selected]);
 }
 function choose(id) {
   if(available(id)) {links.push([selected,id]);updateScore();}
   else if(!owned.has(id)) {
-    $('#hint').textContent='Choose a cell on a dashed line.';
+    $('#hint').textContent='Choose a white ring to connect.';
     return;
   }
   selected=id;
@@ -231,7 +228,14 @@ map.onwheel=e=>{
   const box=map.getBoundingClientRect();
   zoom(Math.exp(-e.deltaY*.002),e.clientX-box.left-box.width/2,e.clientY-box.top-box.height/2);
 };
+function preview(id) {
+  const a=cells[selected], b=cells[id];
+  $('#preview').innerHTML=b && available(b.id)
+    ? `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>` : '';
+}
+map.onpointerover=e=>{if(!drag) preview(e.target.closest('[data-id]')?.dataset.id);};
 map.onpointerdown=e=>{
+  preview();
   if(!e.isPrimary||e.button!==0) return;
   drag={x:e.clientX,y:e.clientY,cx,cy,id:e.target.closest('[data-id]')?.dataset.id};
   map.setPointerCapture(e.pointerId);
@@ -253,11 +257,12 @@ map.onpointerup=e=>{
   drag=null;
 };
 map.onlostpointercapture=()=>{drag=null;};
-map.onpointerleave=()=>$('#info').textContent=describe(cells[selected]);
+map.onpointerleave=()=>{preview();$('#info').textContent=describe(cells[selected]);};
+map.onfocusout=()=>preview();
 map.onfocusin=e=>{
   if(e.target.dataset.id) {
     const c=cells[e.target.dataset.id];
-    if(e.target.matches(':focus-visible')) {cx=c.x;cy=c.y;view();}
+    if(e.target.matches(':focus-visible')) {preview(c.id);cx=c.x;cy=c.y;view();}
     $('#info').textContent=describe(c);
   }
 };
