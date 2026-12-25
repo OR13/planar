@@ -52,3 +52,23 @@ code {overflow-wrap:anywhere}
  h1:hover {animation:glitch .28s steps(2)}
  @keyframes glitch {30% {text-shadow:2px 0 cyan,-2px 0 magenta} 65% {transform:translateX(-2px)}}
 }
+#sound[aria-pressed=false] #on,#sound[aria-pressed=true] #off {display:none}
+.controls,.controls label {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.controls {margin-top:20px;justify-content:space-between}
+.controls label {margin:0;color:inherit}
+.controls button,select,#resume {padding:0 10px;border:1px solid var(--line);height:34px}
+select {background:var(--paper);color:inherit;font:inherit;border-radius:0}
+#volume {width:88px;accent-color:var(--ink)}
+#resume,#listen[aria-pressed=true] {background:var(--ink);color:var(--paper)}
+#resume {width:100%}
+@media(max-width:380px) {
+ nav {gap:1px}
+ nav button {padding:0 4px}
+ h1 {font-size:20px}
+ h1 svg {width:24px}
+}
+@media(max-width:500px) {
+ .controls {display:grid;grid-template-columns:auto 1fr}
+ .controls label {justify-content:flex-end}
+ .controls label:first-of-type {grid-row:2;grid-column:1/-1;justify-content:space-between}
+}

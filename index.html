@@ -12,7 +12,9 @@
 <form><label for="seed">Seed</label><input id="seed" autocomplete="off" maxlength="1600" required spellcheck="false">
 <button title="Load seed" aria-label="Load seed">↵</button>
 <button id="shuffle" type="button" title="Random world" aria-label="Random world"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 5H5Q7 5 10 10T15 15H18M2 15H5Q7 15 8 13M12 7Q13 5 15 5H18M15 2L18 5L15 8M15 12L18 15L15 18"/></svg></button></form>
-<nav><button id="undo">Undo</button><button id="reset">Restart</button><button id="help">How to play</button></nav>
+<nav><button id="sound" aria-label="Sound" aria-pressed="false" title="Toggle sound">
+<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 9H7L12 5V19L7 15H3Z"/><path id="off" d="M16 10L21 15M21 10L16 15"/><path id="on" d="M16 9Q19 12 16 15M19 6Q25 12 19 18"/></svg></button><button id="undo">Undo</button><button id="reset">Restart</button><button id="help">Menu</button></nav>
 </header>
 <main>
 <svg id="map" aria-label="Voronoi world" role="group" tabindex="0">
@@ -22,7 +24,15 @@
 </main>
 <footer><b id="score"></b><span id="hint" aria-live="polite"></span><span id="info"></span></footer>
 <dialog><button id="close" aria-label="Close">×</button>
-<h2>How to play</h2>
+<h2>Planar</h2>
+<section class="controls">
+<button id="listen" aria-pressed="false">Sound off</button>
+<label>Volume <input type="range" id="volume" value="45" min="0" max="100"></label>
+<label>Camelot <select id="key"><option>1A</option></select></label>
+</section>
+<p id="audioStatus" role="status">Brown noise plays here. On the map, each new edge adds a note. Branches add rhythm and loops add echoes.</p>
+<button id="resume">Return to map →</button>
+<h3>How to play</h3>
 <p>Start at the black cell. Choose an outlined neighbor to claim it and connect its center. Reach all 165 cells.</p>
 <p>Select a claimed center to branch from it. To close a loop, select another adjacent black center with a dashed connection. Only cells that share a border can connect, so lines never cross.</p>
 <p>Drag to pan. Scroll or use + and − to zoom. Press ◎ to center your selection. Tab through targets and press Enter to connect.</p>
@@ -32,5 +42,5 @@
 <p>Use a name, hue angles (0–359), side counts (3–12) and a power (0–6). Earlier entries are more common. Zero gives equal weights. Higher powers make late combinations rarer.</p>
 <p>Rarity runs from Common through Uncommon, Rare and Epic to Mythic. Inspect a cell to see its odds.</p>
 </dialog>
-<script src="world.js"></script><script src="game.js"></script>
+<script src="world.js"></script><script src="audio.js"></script><script src="game.js"></script>
 </body></html>

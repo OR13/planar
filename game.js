@@ -2,6 +2,45 @@ const $ = selector => document.querySelector(selector);
 const map = $('#map'), input = $('#seed');
 let cells, owned, links, selected, seed, scale, cx, cy, drag;
 const home = 82;
+const menu=$('dialog');
+let context, sound, enabled=false, suspendTimer;
+function updateScore() {
+  if(sound) sound.update(scoreGraph(cells,links));
+}
+function mix() {
+  if(!sound) return;
+  const audible=enabled && !document.hidden;
+  clearTimeout(suspendTimer);
+  sound.mode(audible,menu.open,+$('#volume').value/100);
+  if(audible) context.resume().catch(audioError);
+  else suspendTimer=setTimeout(()=>context.suspend(),250);
+}
+function audioError() {
+  enabled=false;
+  $('#audioStatus').textContent='Audio unavailable. Check browser sound permissions.';
+  showSound();
+}
+function showSound() {
+  for(const el of [$('#sound'),$('#listen')]) el.setAttribute('aria-pressed',String(enabled));
+  $('#listen').textContent=enabled?'Sound on':'Sound off';
+}
+function toggleSound() {
+  try {
+    if(!sound) {
+      context=new AudioContext();
+      sound=makeAudio(context);
+      sound.tune($('#key').value);
+      updateScore();
+    }
+    enabled=!enabled;
+    showSound();
+    mix();
+  } catch { audioError(); }
+}
+$('#listen').onclick=$('#sound').onclick=toggleSound;
+$('#key').onchange=e=>sound?.tune(e.target.value);
+$('#volume').oninput=mix;
+document.addEventListener('visibilitychange',mix);
 const dark = matchMedia('(prefers-color-scheme:dark)');
 
 function cluster(c) {
@@ -46,6 +85,7 @@ function load(name) {
   url.searchParams.set('seed',seed);
   history.replaceState(null,'',url);
   links=[];
+  updateScore();
   selected=home;
   scale=Math.min(1.25,Math.max(.78,map.clientWidth/1200));
   center();
@@ -81,7 +121,7 @@ function render() {
   $('#info').textContent=describe(cells[selected]);
 }
 function choose(id) {
-  if(available(id)) links.push([selected,id]);
+  if(available(id)) {links.push([selected,id]);updateScore();}
   else if(!owned.has(id)) {
     $('#hint').textContent='Choose a cell on a dashed line.';
     return;
@@ -150,11 +190,12 @@ map.onkeydown=e=>{
 $('#zoom').children[0].onclick=()=>zoom(1.3);
 $('#zoom').children[1].onclick=center;
 $('#zoom').children[2].onclick=()=>zoom(1/1.3);
-$('#undo').onclick=()=>{selected=links.pop()[0];render();center();};
+$('#undo').onclick=()=>{selected=links.pop()[0];updateScore();render();center();};
 $('#reset').onclick=()=>load(seed);
 $('#shuffle').onclick=()=>load(crypto.getRandomValues(new Uint32Array(1))[0].toString(36));
-$('#help').onclick=()=>$('dialog').showModal();
-$('#close').onclick=()=>$('dialog').close();
+$('#help').onclick=()=>{menu.showModal();mix();};
+menu.onclose=mix;
+$('#resume').onclick=$('#close').onclick=()=>menu.close();
 input.oninput=()=>input.setCustomValidity('');
 $('form').onsubmit=e=>{e.preventDefault();load(input.value.trim());};
 window.onresize=view;

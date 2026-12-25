@@ -38,3 +38,18 @@ enables a straight connection between the two generating sites in the
 Delaunay graph. game.js draws the clusters and handles graph editing.
 
 GitHub Pages publishes the repository root on pushes to main.
+
+## Sound
+
+Use the speaker button or Menu to enable sound. The menu plays steady
+brown noise. Return to the map to hear resonant noise tuned to Camelot
+1A, the initial and only option in the key selector.
+
+Each connection plays a tone. Hue selects a scale degree, side count
+affects register and decay, and horizontal position controls stereo pan.
+The latest 12 edges form a repeating phrase. The full graph shapes the
+sustained tones and tempo. Branches introduce syncopation and cycles add
+lower echoes. Undo and restart recompute the score.
+
+audio.js generates all sound locally with the Web Audio API. Audio starts
+off on each page load and suspends when muted or in a hidden tab.
